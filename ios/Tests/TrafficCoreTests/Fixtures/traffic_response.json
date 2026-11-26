@@ -1,0 +1,30 @@
+{
+  "routes": [
+    {
+      "duration": "2300s",
+      "staticDuration": "1800s",
+      "distanceMeters": 8047,
+      "polyline": {
+        "encodedPolyline": "_qy`F~xoaVaH?_H?aH?aH?aH?_H?aH?aH?aH?_H?aH?aH?aH?_H?aH?aH?_H?aH?aH?aH?_H?aH?aH?aH?_H?aH?aH?_H?aH?aH?aH?_H?aH?aH?aH?_H?aH?aH?aH?_H?aH?aH?_H?aH?aH?aH?_H?aH?aH?aH?"
+      },
+      "travelAdvisory": {
+        "speedReadingIntervals": [
+          {
+            "endPolylinePointIndex": 30,
+            "speed": "NORMAL"
+          },
+          {
+            "startPolylinePointIndex": 30,
+            "endPolylinePointIndex": 40,
+            "speed": "TRAFFIC_JAM"
+          },
+          {
+            "startPolylinePointIndex": 40,
+            "endPolylinePointIndex": 50,
+            "speed": "NORMAL"
+          }
+        ]
+      }
+    }
+  ]
+}
