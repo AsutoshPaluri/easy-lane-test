@@ -1,0 +1,5 @@
+// Committed build settings for the EasyLane app target.
+// The Google key lives only in Secrets.xcconfig (gitignored). The "?" makes the
+// include optional, so the app still builds without it (it then says "no key").
+GOOGLE_MAPS_API_KEY =
+#include? "Secrets.xcconfig"

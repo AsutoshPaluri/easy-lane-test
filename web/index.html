@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Easy Lane Test</title>
+<style>
+/* One column: a big plain-English status, then destination, limit and Start.
+   Everything else (key, start address, counters, test buttons, log) sits in Settings. */
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --fg: #17202a; --muted: #5b6876; --line: #d8dee5;
+  --accent: #1f6feb; --good: #1a7f37; --warn: #b35900; --bad: #c62828; --help: #fff6e5;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0e1318; --panel: #172029; --fg: #e8edf2; --muted: #9aa8b6; --line: #2a3641;
+          --accent: #5b9dff; --good: #4cc26b; --warn: #f0a94b; --bad: #ff6b6b; --help: #2a2214; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font);
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+main { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+h1 { font-size: 18px; margin: 4px 0 0; }
+.sub { color: var(--muted); margin: 0; font-size: 13px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+.headline { font-size: 30px; font-weight: 750; line-height: 1.15; text-wrap: balance; }
+.headline.good { color: var(--good); } .headline.ease { color: var(--accent); }
+.headline.warn { color: var(--warn); } .headline.bad { color: var(--bad); }
+.detail { font-size: 18px; line-height: 1.35; }
+.help { background: var(--help); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 15px; display: grid; gap: 6px; }
+.help ol { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.mini { display: flex; gap: 18px; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.mini b { color: var(--fg); }
+label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; width: 100%; }
+.hint { font-size: 14px; color: var(--warn); margin: 0; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+button { font: inherit; font-weight: 600; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 12px 14px; flex: 1 1 140px; }
+button.big { font-size: 20px; padding: 16px; width: 100%; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .5; }
+details.panel > summary { cursor: pointer; font-weight: 650; font-size: 17px; }
+details.panel[open] > summary { margin-bottom: 4px; }
+.group { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.group h2 { font-size: 14px; margin: 0; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.log { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.log li { overflow-wrap: anywhere; }
+.err { color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Easy Lane</h1>
+    <p class="sub">Set it up before you drive.</p>
+  </header>
+
+  <section class="panel" aria-live="polite">
+    <div id="headline" class="headline">Ready</div>
+    <div id="detail" class="detail">Type where you're going and tap Start.</div>
+    <div id="help" class="help" hidden></div>
+    <div class="mini">
+      <span>Your speed <b id="speed">--</b> mph</span>
+      <span>Traffic delay <b id="delay">--</b></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <label for="dest">Where are you going?
+      <input id="dest" type="text" autocomplete="street-address" placeholder="Street, city, state">
+    </label>
+    <p id="destHint" class="hint" hidden></p>
+    <label for="limit">Speed limit on your route (mph)
+      <input id="limit" type="number" inputmode="numeric" min="25" max="85" value="65">
+    </label>
+    <button id="toggle" class="primary big" type="button">Start</button>
+  </section>
+
+  <details class="panel" id="settings">
+    <summary>Settings</summary>
+
+    <div class="group">
+      <h2>Google key</h2>
+      <label for="key">Paste your Google Maps key (kept only in this browser)
+        <input id="key" type="password" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="buttons">
+        <button id="saveKey" type="button">Save key</button>
+        <button id="forgetKey" type="button">Forget key</button>
+      </div>
+      <p class="note">Restrict the key to the Routes API and to this site's address in Google Cloud Console, and set a daily quota there.</p>
+    </div>
+
+    <div class="group">
+      <h2>Trip</h2>
+      <label for="origin">Start address (used only when location isn't working)
+        <input id="origin" type="text" placeholder="Street, city, state">
+      </label>
+      <label for="lookahead">How far ahead to warn you (miles)
+        <input id="lookahead" type="number" inputmode="decimal" min="0.5" max="20" step="0.5" value="5">
+      </label>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input id="speak" type="checkbox" checked style="width:auto"> Speak advice out loud</label>
+    </div>
+
+    <div class="group">
+      <h2>Google calls used</h2>
+      <p class="note" id="budget"></p>
+    </div>
+
+    <div class="group">
+      <h2>Testing (passenger only)</h2>
+      <div class="buttons">
+        <button id="checkNow" type="button">Check traffic now</button>
+        <button id="locateNow" type="button">Find the jam now</button>
+      </div>
+      <p class="note">Check traffic now uses 1 Pro call. Find the jam now uses 1 Enterprise call, plus up to 6 Pro calls if it finds a jam.</p>
+    </div>
+
+    <div class="group">
+      <h2>Log</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+  </details>
+
+  <p class="note" translate="no">Traffic data: Google Maps</p>
+</main>
+
+<script>
+// Pure logic for the phone web test page. A port of prototype/trafficcore.py.
+// No network and no DOM here, so node can test it (web/core.test.js).
+(function (root) {
+  "use strict";
+
+  const MPS_PER_MPH = 0.44704;
+  const METERS_PER_MILE = 1609.344;
+  const mphToMps = (mph) => mph * MPS_PER_MPH;
+  const mpsToMph = (mps) => mps / MPS_PER_MPH;
+
+  function parseDuration(value) {
+    if (value === undefined || value === null) return null;
+    const text = String(value).trim();
+    if (!text.endsWith("s")) throw new Error("unexpected duration format: " + text);
+    const n = Number(text.slice(0, -1));
+    if (!Number.isFinite(n)) throw new Error("unexpected duration format: " + text);
+    return n;
+  }
+
+  function parseSpeedIntervals(raw) {
+    return (raw || []).map((it) => ({
+      start: Number(it.startPolylinePointIndex || 0), // omitted means 0 (proto3)
+      end: Number(it.endPolylinePointIndex || 0),
+      speed: String(it.speed || "SPEED_UNSPECIFIED"),
+    }));
+  }
+
+  function decodePolyline(encoded) {
+    const points = [];
+    let index = 0, lat = 0, lng = 0;
+    const len = encoded.length;
+    while (index < len) {
+      const deltas = [];
+      for (let k = 0; k < 2; k++) {
+        let result = 0, shift = 0, byte;
+        do {
+          if (index >= len) throw new Error("truncated polyline");
+          byte = encoded.charCodeAt(index++) - 63;
+          result += (byte & 0x1f) * Math.pow(2, shift); // avoid 32-bit overflow
+          shift += 5;
+        } while (byte >= 0x20);
+        deltas.push(result % 2 === 1 ? -(result + 1) / 2 : result / 2);
+      }
+      lat += deltas[0];
+      lng += deltas[1];
+      points.push([lat / 1e5, lng / 1e5]);
+    }
+    return points;
+  }
+
+  function haversineM(a, b) {
+    const r = 6371008.8, rad = Math.PI / 180;
+    const lat1 = a[0] * rad, lat2 = b[0] * rad;
+    const dlat = lat2 - lat1, dlon = (b[1] - a[1]) * rad;
+    const h = Math.sin(dlat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dlon / 2) ** 2;
+    return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function cumulativeDistances(points) {
+    const out = new Array(points.length).fill(0);
+    for (let i = 1; i < points.length; i++) out[i] = out[i - 1] + haversineM(points[i - 1], points[i]);
+    return out;
+  }
+
+  function firstJam(points, intervals, minLengthM = 200) {
+    if (points.length < 2) return null;
+    const cum = cumulativeDistances(points);
+    const last = points.length - 1;
+    const clampIdx = (i) => Math.max(0, Math.min(i, last));
+    const ordered = [...intervals].sort((x, y) => x.start - y.start);
+    let i = 0;
+    while (i < ordered.length) {
+      const iv = ordered[i];
+      if (iv.speed !== "TRAFFIC_JAM") { i++; continue; }
+      const start = clampIdx(iv.start);
+      let end = clampIdx(iv.end);
+      let j = i + 1;
+      while (j < ordered.length && ordered[j].speed === "TRAFFIC_JAM" && ordered[j].start <= end) {
+        end = Math.max(end, clampIdx(ordered[j].end));
+        j++;
+      }
+      const length = cum[end] - cum[start];
+      if (length >= minLengthM) {
+        return { distanceToStartM: cum[start], lengthM: length, startPoint: points[start], endPoint: points[end] };
+      }
+      i = j;
+    }
+    return null;
+  }
+
+  const DEFAULT_ADVICE = {
+    floorBelowLimitMph: 5,
+    minChangeMph: 2,
+    minCurrentSpeedMph: 20,
+    lookaheadM: 5 * METERS_PER_MILE,
+  };
+
+  // target = distance to jam / time until clear, clamped by Asutosh's rules:
+  // never above the limit, never above current speed, never below limit - 5,
+  // never below traffic flow (when known), right lane only "when it's safe".
+  function adviseSpeed(distanceToJamM, secondsUntilClear, currentSpeedMps, speedLimitMph, flowSpeedMph, cfg) {
+    const c = Object.assign({}, DEFAULT_ADVICE, cfg || {});
+    const currentMph = mpsToMph(Math.max(0, currentSpeedMps));
+    const none = (reason) => ({ kind: "none", reason });
+    const ahead = (reason) => ({ kind: "traffic_ahead", distanceToJamM, reason, laneHint: true });
+
+    if (distanceToJamM <= 0) return none("at or past the jam");
+    if (distanceToJamM > c.lookaheadM) return none("jam beyond lookahead");
+    if (currentMph < c.minCurrentSpeedMph) return none("driving too slowly for advice");
+    if (secondsUntilClear === null || secondsUntilClear === undefined) return ahead("clear time unknown");
+    if (secondsUntilClear <= 0) return none("jam expected to have cleared");
+
+    const arrivalS = distanceToJamM / Math.max(currentSpeedMps, 0.1);
+    if (arrivalS >= secondsUntilClear) return none("you reach it after it clears at this speed");
+
+    const rawMph = mpsToMph(distanceToJamM / secondsUntilClear);
+    const upper = Math.min(speedLimitMph, currentMph);
+    let lower = speedLimitMph - c.floorBelowLimitMph;
+    if (flowSpeedMph !== null && flowSpeedMph !== undefined) lower = Math.max(lower, flowSpeedMph);
+    if (lower > upper) return ahead("already at or below the lowest allowed speed");
+
+    const target = Math.max(lower, Math.min(upper, rawMph));
+    let rounded = Math.round(target);
+    if (rounded > upper) rounded = Math.floor(upper);
+    if (rounded < lower) rounded = Math.ceil(lower);
+    if (rounded > upper) return ahead("no whole-mph target fits the rules");
+    if (currentMph - rounded < c.minChangeMph) return none("change too small to be worth it");
+    return { kind: "ease_off", targetMph: rounded, distanceToJamM, reason: "reach the jam as it clears", laneHint: true };
+  }
+
+  // Client-side call budget. Asutosh's caps: 4,000 Pro and 800 Enterprise a month.
+  const DEFAULT_LIMITS = {
+    monthly: { essentials: 8000, pro: 4000, enterprise: 800 },
+    daily: { essentials: 260, pro: 130, enterprise: 26 },
+  };
+
+  function utcKeys(date) {
+    const iso = date.toISOString();
+    return { month: iso.slice(0, 7), day: iso.slice(0, 10) };
+  }
+
+  function makeBudget(state, limits) {
+    const st = state || {};
+    const lim = limits || DEFAULT_LIMITS;
+    function used(sku, now) {
+      const k = utcKeys(now);
+      const m = st.month && st.month.key === k.month ? (st.month.counts[sku] || 0) : 0;
+      const d = st.day && st.day.key === k.day ? (st.day.counts[sku] || 0) : 0;
+      return { month: m, day: d };
+    }
+    function canSpend(sku, now, count = 1) {
+      const u = used(sku, now);
+      return u.month + count <= (lim.monthly[sku] || 0) && u.day + count <= (lim.daily[sku] || 0);
+    }
+    function record(sku, now, count = 1) {
+      const k = utcKeys(now);
+      for (const [bucket, key] of [["month", k.month], ["day", k.day]]) {
+        if (!st[bucket] || st[bucket].key !== key) st[bucket] = { key, counts: {} };
+        st[bucket].counts[sku] = (st[bucket].counts[sku] || 0) + count;
+      }
+    }
+    return { state: st, limits: lim, used, canSpend, record };
+  }
+
+  const DEFAULT_MONITOR = {
+    watchIntervalS: 120,
+    calmIntervalS: 240,
+    calmDelayS: 60,
+    minDelayS: 180,
+    jumpS: 120,
+    maxLocatesPerTrip: 2,
+    locateCooldownS: 600,
+    probeOffsetsS: [300, 600, 900, 1200],
+    clearedRatio: 0.2,
+    clearedFloorS: 30,
+    fasterRouteMinSavingS: 300,
+  };
+
+  // provider: { skuFor(op), checkDelay(origin, dest, {alternatives}), locateTraffic(origin, dest),
+  //             checkSegment(start, end, offsetS) } -> Promise<{durationS, staticDurationS, points, intervals, alternativeDurationsS}>
+  function makeMonitor(provider, budget, destination, cfg, adviceCfg) {
+    const c = Object.assign({}, DEFAULT_MONITOR, cfg || {});
+    const ac = Object.assign({}, DEFAULT_ADVICE, adviceCfg || {});
+    const s = {
+      lastCheck: null, lastDelay: null, lowestDelay: null, locatesThisTrip: 0,
+      lastLocate: null, jam: null, budgetWarned: false, busy: false,
+    };
+    const delayOf = (r) => Math.max(0, r.durationS - r.staticDurationS);
+
+    function spend(op, now) {
+      const sku = provider.skuFor(op);
+      if (!budget.canSpend(sku, now)) return false;
+      budget.record(sku, now); // count before the call: a failed call may still bill
+      return true;
+    }
+    function interval() {
+      return s.lastDelay !== null && s.lastDelay < c.calmDelayS ? c.calmIntervalS : c.watchIntervalS;
+    }
+    function isCleared(r) {
+      return delayOf(r) <= Math.max(c.clearedFloorS, c.clearedRatio * r.staticDurationS);
+    }
+    function shouldLocate(delay, now, firstCheck) {
+      if (delay < c.minDelayS) return false;
+      const jumped = s.lowestDelay !== null && delay - s.lowestDelay >= c.jumpS;
+      const startedBad = firstCheck && delay >= c.minDelayS + c.jumpS;
+      if (!(jumped || startedBad)) return false;
+      if (s.locatesThisTrip >= c.maxLocatesPerTrip) return false;
+      if (s.lastLocate !== null && (now - s.lastLocate) / 1000 < c.locateCooldownS) return false;
+      return true;
+    }
+
+    async function probe(now, events) {
+      s.jam.probed = true;
+      for (const offset of c.probeOffsetsS) {
+        if (!spend("checkSegment", now)) { events.push({ kind: "budget_exhausted", sku: provider.skuFor("checkSegment") }); return; }
+        let r;
+        try { r = await provider.checkSegment(s.jam.jam.startPoint, s.jam.jam.endPoint, offset); }
+        catch (e) { events.push({ kind: "error", op: "checkSegment", message: String(e.message || e) }); return; }
+        if (isCleared(r)) { s.jam.clearAt = new Date(now.getTime() + offset * 1000); return; }
+      }
+    }
+
+    async function locate(inp, events) {
+      if (!spend("locateTraffic", inp.now)) { events.push({ kind: "budget_exhausted", sku: provider.skuFor("locateTraffic") }); return; }
+      s.locatesThisTrip += 1;
+      s.lastLocate = inp.now;
+      let r;
+      try { r = await provider.locateTraffic(inp.location, destination); }
+      catch (e) { events.push({ kind: "error", op: "locateTraffic", message: String(e.message || e) }); return; }
+      const jam = firstJam(r.points || [], r.intervals || []);
+      if (!jam) { events.push({ kind: "no_jam_found" }); return; }
+      s.jam = { jam, odometerAtLocateM: inp.odometerM, clearAt: null, probed: false };
+      events.push({ kind: "jam_located", distanceM: jam.distanceToStartM, lengthM: jam.lengthM });
+      if (spend("checkDelay", inp.now)) {
+        let alt;
+        try { alt = await provider.checkDelay(inp.location, destination, { alternatives: true }); }
+        catch (e) { events.push({ kind: "error", op: "alternatives", message: String(e.message || e) }); return; }
+        const alts = alt.alternativeDurationsS || [];
+        if (alts.length) {
+          const saving = alt.durationS - Math.min(...alts);
+          if (saving >= c.fasterRouteMinSavingS) events.push({ kind: "faster_route", savingS: saving });
+        }
+      }
+    }
+
+    // inp: { now: Date, location: [lat,lng], speedMps, odometerM, speedLimitMph, forceLocate }
+    async function tick(inp) {
+      const events = [];
+      if (s.busy) return events; // never overlap calls
+      s.busy = true;
+      try {
+        const due = s.lastCheck === null || (inp.now - s.lastCheck) / 1000 >= interval();
+        if (due) {
+          if (spend("checkDelay", inp.now)) {
+            s.lastCheck = inp.now;
+            let r = null;
+            try { r = await provider.checkDelay(inp.location, destination, {}); }
+            catch (e) { events.push({ kind: "error", op: "checkDelay", message: String(e.message || e) }); }
+            if (r) {
+              const delay = delayOf(r);
+              const firstCheck = s.lowestDelay === null;
+              s.lastDelay = delay;
+              s.lowestDelay = s.lowestDelay === null ? delay : Math.min(s.lowestDelay, delay);
+              events.push({ kind: "delay", delayS: delay, durationS: r.durationS, staticDurationS: r.staticDurationS });
+              if (s.jam && delay < c.calmDelayS) { s.jam = null; events.push({ kind: "jam_cleared" }); }
+              else if (!s.jam && shouldLocate(delay, inp.now, firstCheck)) await locate(inp, events);
+            }
+          } else if (!s.budgetWarned) {
+            s.budgetWarned = true;
+            events.push({ kind: "budget_exhausted", sku: provider.skuFor("checkDelay") });
+          }
+        }
+        if (inp.forceLocate && !s.jam) await locate(inp, events);
+        if (s.jam) {
+          const remaining = s.jam.jam.distanceToStartM - (inp.odometerM - s.jam.odometerAtLocateM);
+          if (remaining <= 0) { s.jam = null; }
+          else {
+            if (!s.jam.probed && remaining <= ac.lookaheadM) await probe(inp.now, events);
+            const secondsLeft = s.jam.clearAt ? (s.jam.clearAt - inp.now) / 1000 : null;
+            const advice = adviseSpeed(remaining, secondsLeft, inp.speedMps, inp.speedLimitMph, null, ac);
+            events.push({ kind: "advice", advice, remainingM: remaining, secondsLeft });
+          }
+        }
+      } finally {
+        s.busy = false;
+      }
+      return events;
+    }
+
+    return { tick, state: s, config: c };
+  }
+
+  const api = {
+    MPS_PER_MPH, METERS_PER_MILE, mphToMps, mpsToMph, parseDuration, parseSpeedIntervals,
+    decodePolyline, haversineM, cumulativeDistances, firstJam, adviseSpeed, DEFAULT_ADVICE,
+    DEFAULT_LIMITS, makeBudget, DEFAULT_MONITOR, makeMonitor,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.TrafficCore = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const T = window.TrafficCore;
+  const $ = (id) => document.getElementById(id);
+  const ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes";
+  const FAR_M = 300 * T.METERS_PER_MILE; // a route longer than this likely means Google picked the wrong place
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  let running = false;
+
+  // ---- status: the one thing the driver reads ----
+  function setStatus(headline, detail, tone) {
+    $("headline").textContent = headline;
+    $("headline").className = "headline " + (tone || "");
+    $("detail").textContent = detail || "";
+  }
+  function addDetail(text) { $("detail").textContent = ($("detail").textContent + " " + text).trim(); }
+  // Location help, built from plain text only.
+  function showHelp(kind) {
+    const box = $("help");
+    box.replaceChildren();
+    if (!kind) { box.hidden = true; return; }
+    const intro = document.createElement("div");
+    intro.textContent = kind === "denied"
+      ? "Safari isn't allowed to use your location. To allow it:"
+      : "If Safari never asked for your location, check these:";
+    const ol = document.createElement("ol");
+    for (const text of [
+      "iPhone Settings › Privacy & Security › Location Services: on.",
+      "In that list, Safari Websites: While Using the App, with Precise Location on.",
+      "In Safari, tap aA in the address bar › Website Settings › Location › Allow.",
+      "Come back here, tap Stop, then Start.",
+    ]) { const li = document.createElement("li"); li.textContent = text; ol.append(li); }
+    const alt = document.createElement("div");
+    alt.textContent = "Or type a start address in Settings to check traffic without location. Speed advice needs location.";
+    box.append(intro, ol, alt);
+    box.hidden = false;
+  }
+
+  // ---- settings ----
+  for (const id of ["dest", "limit", "lookahead", "origin"]) {
+    const saved = store.get("tsa." + id);
+    if (saved !== null) $(id).value = saved;
+    $(id).addEventListener("change", () => store.set("tsa." + id, $(id).value));
+  }
+  if (store.get("tsa.key")) $("key").placeholder = "Saved key in use";
+  $("saveKey").onclick = () => {
+    const v = $("key").value.trim();
+    if (!v) { log("Paste a key first.", true); return; }
+    store.set("tsa.key", v); $("key").value = ""; $("key").placeholder = "Saved key in use"; log("Key saved in this browser.");
+    if (!running) setStatus("Key saved", "Type where you're going and tap Start.", "good");
+  };
+  $("forgetKey").onclick = () => { store.del("tsa.key"); $("key").placeholder = ""; log("Key removed from this browser."); };
+
+  // Warn when the destination has no city, so Google doesn't pick a far-away match.
+  function looksIncomplete(text) {
+    const t = text.trim();
+    if (!t) return false;
+    if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(t)) return false; // lat,lng
+    return !t.includes(",");
+  }
+  function checkDestHint() {
+    const bad = looksIncomplete($("dest").value);
+    $("destHint").hidden = !bad;
+    $("destHint").textContent = bad ? "Add the city and state, like \"99 Almaden Blvd, San Jose, CA\", so Google finds the right place." : "";
+  }
+  $("dest").addEventListener("input", checkDestHint);
+  checkDestHint();
+
+  // ---- budget ----
+  let budgetState = {};
+  try { budgetState = JSON.parse(store.get("tsa.budget") || "{}") || {}; } catch (e) { budgetState = {}; }
+  const budget = T.makeBudget(budgetState);
+  const origRecord = budget.record;
+  budget.record = (sku, now, n) => { origRecord(sku, now, n); store.set("tsa.budget", JSON.stringify(budget.state)); renderBudget(); };
+  function renderBudget() {
+    const now = new Date();
+    const p = budget.used("pro", now), e = budget.used("enterprise", now);
+    $("budget").textContent = "Today: Pro " + p.day + " of " + budget.limits.daily.pro + ", Enterprise " + e.day + " of " + budget.limits.daily.enterprise +
+      ". This month: Pro " + p.month + " of " + budget.limits.monthly.pro + ", Enterprise " + e.month + " of " + budget.limits.monthly.enterprise + ".";
+  }
+  renderBudget();
+  // Daily counts reset at midnight UTC; show that in the phone's own time.
+  function resetTime() {
+    const d = new Date();
+    d.setUTCHours(24, 0, 0, 0);
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+
+  // ---- log ----
+  function log(text, isErr) {
+    const li = document.createElement("li");
+    li.textContent = new Date().toLocaleTimeString() + "  " + text;
+    if (isErr) li.className = "err";
+    $("log").prepend(li);
+    while ($("log").children.length > 40) $("log").lastChild.remove();
+  }
+
+  // ---- Routes API provider (Google) ----
+  let lastRouteM = null; // length of the main route from the last delay check
+  function waypoint(loc) {
+    if (Array.isArray(loc)) return { location: { latLng: { latitude: loc[0], longitude: loc[1] } } };
+    return { address: String(loc) };
+  }
+  async function routes(body, mask) {
+    const key = store.get("tsa.key");
+    if (!key) throw new Error("No API key saved.");
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": mask },
+      body: JSON.stringify(body),
+    });
+    let json = {};
+    try { json = await res.json(); } catch (e) {}
+    if (!res.ok) throw new Error((json.error && json.error.message) || ("HTTP " + res.status));
+    if (!json.routes || !json.routes.length) throw new Error("No route found.");
+    return json.routes;
+  }
+  const summary = (r) => ({ durationS: T.parseDuration(r.duration) || 0, staticDurationS: T.parseDuration(r.staticDuration) || 0 });
+  const provider = {
+    skuFor: (op) => (op === "locateTraffic" ? "enterprise" : "pro"),
+    async checkDelay(origin, dest, opts) {
+      const body = { origin: waypoint(origin), destination: waypoint(dest), travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE" };
+      if (opts && opts.alternatives) body.computeAlternativeRoutes = true;
+      const rs = await routes(body, "routes.duration,routes.staticDuration,routes.distanceMeters");
+      const out = summary(rs[0]);
+      if (typeof rs[0].distanceMeters === "number") lastRouteM = rs[0].distanceMeters;
+      out.alternativeDurationsS = rs.slice(1).map((r) => T.parseDuration(r.duration) || 0);
+      return out;
+    },
+    async locateTraffic(origin, dest) {
+      const body = { origin: waypoint(origin), destination: waypoint(dest), travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_AWARE", extraComputations: ["TRAFFIC_ON_POLYLINE"] };
+      const rs = await routes(body, "routes.duration,routes.staticDuration,routes.polyline.encodedPolyline,routes.travelAdvisory.speedReadingIntervals");
+      const r = rs[0];
+      const out = summary(r);
+      out.points = r.polyline && r.polyline.encodedPolyline ? T.decodePolyline(r.polyline.encodedPolyline) : [];
+      out.intervals = T.parseSpeedIntervals(r.travelAdvisory && r.travelAdvisory.speedReadingIntervals);
+      const jams = out.intervals.filter((iv) => iv.speed === "TRAFFIC_JAM").length;
+      log("Enterprise call: " + out.intervals.length + " traffic stretches, " + jams + " marked as jams.");
+      return out;
+    },
+    async checkSegment(start, end, offsetS) {
+      const body = { origin: waypoint(start), destination: waypoint(end), travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE",
+        departureTime: new Date(Date.now() + offsetS * 1000).toISOString() };
+      const rs = await routes(body, "routes.duration,routes.staticDuration");
+      const out = summary(rs[0]);
+      log("Jam check " + Math.round(offsetS / 60) + " min ahead: " + Math.round(Math.max(0, out.durationS - out.staticDurationS)) + " s slower than normal.");
+      return out;
+    },
+  };
+
+  // ---- location ----
+  // locState: off | finding | ok | slow | denied | unsupported
+  let fix = null, prev = null, odometerM = 0, watchId = null, locState = "off", slowTimer = null, roughWarned = false;
+  let pendingManual = null; // a test button tapped before location arrived
+  function onPosition(pos) {
+    const c = pos.coords;
+    const here = [c.latitude, c.longitude];
+    let speed = typeof c.speed === "number" && c.speed >= 0 ? c.speed : null;
+    if (prev && c.accuracy <= 50) {
+      const d = T.haversineM(prev.point, here);
+      const dt = (pos.timestamp - prev.time) / 1000;
+      if (d >= 3) odometerM += d;
+      if (speed === null && dt > 0) speed = d / dt;
+    }
+    if (c.accuracy <= 50) prev = { point: here, time: pos.timestamp };
+    fix = { point: here, speed: speed || 0, accuracy: c.accuracy };
+    $("speed").textContent = Math.round(T.mpsToMph(fix.speed));
+    if (c.accuracy > 200 && !roughWarned) {
+      roughWarned = true;
+      log("Location is rough. Turn on Precise Location for Safari Websites for speed advice.", true);
+    }
+    if (locState !== "ok") {
+      locState = "ok";
+      clearTimeout(slowTimer);
+      showHelp(null);
+      log("Location found (accurate to about " + Math.round(c.accuracy) + " m).");
+      if (running || pendingManual) {
+        setStatus("Location found", "Checking traffic on your route.", "good");
+        const kind = pendingManual; pendingManual = null;
+        runStep(kind || undefined);
+      }
+    }
+  }
+  function onLocationError(err) {
+    log("Location: " + (err.message || "error " + err.code), true);
+    if (err.code === 1) { // permission denied: the watch won't recover by itself
+      locState = "denied";
+      stopLocation();
+    } else if (!fix) {
+      locState = "slow";
+    }
+    if (!fix) waitForLocation();
+  }
+  function startLocation() {
+    if (!("geolocation" in navigator)) { locState = "unsupported"; waitForLocation(); return; }
+    locState = "finding";
+    // maximumAge lets a recent fix come back at once. The timeout only reports an error; the watch keeps going.
+    watchId = navigator.geolocation.watchPosition(onPosition, onLocationError,
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => { if (!fix && locState === "finding") { locState = "slow"; waitForLocation(); } }, 10000);
+  }
+  function stopLocation() {
+    if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    clearTimeout(slowTimer);
+  }
+  // Status while there's no location fix. Returns the start address to use instead, if one is set.
+  function waitForLocation() {
+    const fallback = $("origin").value.trim();
+    if (locState === "finding") {
+      setStatus("Finding your location", "Tap Allow if Safari asks. This takes a few seconds.", "");
+      showHelp(null);
+      return null;
+    }
+    if (locState === "unsupported") {
+      if (fallback) return fallback;
+      setStatus("This browser can't share location", "Type a start address in Settings instead.", "bad");
+      return null;
+    }
+    showHelp(locState === "denied" ? "denied" : "slow");
+    if (fallback) {
+      setStatus(locState === "denied" ? "Location is blocked" : "Can't get your location",
+        "Checking traffic from your start address instead. Speed advice needs location.", "warn");
+      return fallback;
+    }
+    if (locState === "denied") setStatus("Location is blocked", "Allow it with the steps below.", "bad");
+    else setStatus("Can't get your location", "Still trying. Check the steps below.", "warn");
+    return null;
+  }
+
+  // ---- speech ----
+  let lastSpoken = { text: "", at: 0 };
+  function say(text) {
+    if (!$("speak").checked || !("speechSynthesis" in window)) return;
+    const now = Date.now();
+    if (text === lastSpoken.text && now - lastSpoken.at < 120000) return;
+    if (now - lastSpoken.at < 45000) return;
+    lastSpoken = { text, at: now };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+
+  // ---- plain-English status from what the monitor reports ----
+  const miles = (m) => (m / T.METERS_PER_MILE).toFixed(1);
+  const mins = (s) => (s < 60 ? "under a minute" : Math.round(s / 60) + " min");
+  const LANE = "Move to the right lane when it's safe.";
+  function adviceStatus(a, remainingM) {
+    const d = miles(remainingM);
+    if (a.kind === "ease_off") {
+      setStatus("Ease to " + a.targetMph + " mph", "Traffic in " + d + " mi. " + LANE, "ease");
+      say("Traffic ahead. Consider easing off to " + a.targetMph + ". " + LANE);
+    } else if (a.kind === "traffic_ahead") {
+      setStatus("Traffic in " + d + " mi", "Keep a steady speed. " + LANE, "warn");
+      say("Traffic ahead. " + LANE);
+    } else {
+      const why = {
+        "you reach it after it clears at this speed": "It should clear before you get there. Keep your speed.",
+        "driving too slowly for advice": "You're already going slowly, so no change needed.",
+        "change too small to be worth it": "Your speed is already about right.",
+        "jam expected to have cleared": "It should have cleared by now. Keep your speed.",
+        "jam beyond lookahead": "Too far ahead to adjust for yet. Keep your speed.",
+      }[a.reason] || "Keep your speed.";
+      setStatus("Traffic in " + d + " mi", why, "good");
+    }
+  }
+  function delayStatus(delayS) {
+    const left = lastRouteM !== null ? " " + miles(lastRouteM) + " mi to go." : "";
+    if (delayS < 60) setStatus("No traffic ahead", "Keep your speed." + left, "good");
+    else if (delayS < 180) setStatus("Light traffic", "About " + mins(delayS) + " slower than usual. Keep your speed.", "good");
+    else setStatus("Traffic on your route", "About " + mins(delayS) + " slower than usual. Keep your speed for now.", "warn");
+  }
+  function errorStatus(op, message) {
+    const m = String(message || "");
+    if (/no route|address|geocod|not found|invalid.*(origin|destination)/i.test(m)) {
+      setStatus("Can't find that place", "Add the city and state to the destination, then tap Stop and Start.", "bad");
+    } else if (/api key|permission|denied|referer|not authorized|billing/i.test(m)) {
+      setStatus("Google turned down the key", "Check the key and its website restriction. Details are in Settings › Log.", "bad");
+    } else if (/failed to fetch|network|load failed/i.test(m)) {
+      setStatus("Can't reach Google", "Check your signal. It tries again on the next check.", "warn");
+    } else {
+      setStatus("Google call failed", m, "bad");
+    }
+    log(op + " failed: " + m, true);
+  }
+
+  // ---- trip loop ----
+  let monitor = null, timer = null, farUntil = 0, showingJam = false;
+  function ensureMonitor(dest, look) {
+    if (!monitor || monitor.dest !== dest || monitor.look !== look) {
+      monitor = T.makeMonitor(provider, budget, dest, {}, { lookaheadM: look * T.METERS_PER_MILE });
+      monitor.dest = dest; monitor.look = look;
+      farUntil = 0; showingJam = false;
+    }
+    return monitor;
+  }
+  async function step(manual) {
+    const dest = $("dest").value.trim();
+    if (!dest) { setStatus("Where are you going?", "Type a destination, then tap Start.", "warn"); return; }
+    let origin = fix ? fix.point : null;
+    let usingAddress = false;
+    if (!origin) {
+      origin = waitForLocation();
+      if (!origin) return;
+      usingAddress = true;
+    }
+    const limit = Number($("limit").value) || 65;
+    const look = Number($("lookahead").value) || 5;
+    const m = ensureMonitor(dest, look);
+    if (manual === "check") m.state.lastCheck = null;
+    const events = await m.tick({
+      now: new Date(), location: origin, speedMps: fix ? fix.speed : 0, odometerM,
+      speedLimitMph: limit, forceLocate: manual === "locate",
+    });
+    if (!running && !manual) return; // stopped while Google was answering
+
+    let advice = null, delay = null, error = null, exhausted = null, note = "", fasterSpeech = "";
+    for (const e of events) {
+      if (e.kind === "delay") {
+        delay = e.delayS;
+        $("delay").textContent = mins(e.delayS);
+        log("Pro call: " + Math.round(e.delayS) + " s slower than with no traffic" + (lastRouteM !== null ? ", route " + miles(lastRouteM) + " mi." : "."));
+      } else if (e.kind === "jam_located") log("Jam starts " + miles(e.distanceM) + " mi ahead and runs " + miles(e.lengthM) + " mi.");
+      else if (e.kind === "no_jam_found") { log("No single jam marked on the route right now."); note = "The slowdown is spread out, with no single jam to time."; }
+      else if (e.kind === "faster_route") {
+        log("A different route looks " + mins(e.savingS) + " faster.");
+        note = "A different route looks " + mins(e.savingS) + " faster. Check your maps app.";
+        fasterSpeech = "A different route looks " + Math.round(e.savingS / 60) + " minutes faster.";
+      }
+      else if (e.kind === "jam_cleared") log("Delay has dropped. Jam cleared.");
+      else if (e.kind === "budget_exhausted") { exhausted = e.sku; log("Call limit reached for " + e.sku + ".", true); }
+      else if (e.kind === "error") { if (!error) error = e; else log(e.op + " failed: " + e.message, true); }
+      else if (e.kind === "advice") advice = e;
+    }
+
+    // A route this long on a commute usually means Google matched the wrong place. Keep the warning up for a minute.
+    if (delay !== null && lastRouteM !== null && lastRouteM > FAR_M && !farUntil) farUntil = Date.now() + 60000;
+    const farShowing = farUntil && Date.now() < farUntil;
+
+    if (error) errorStatus(error.op, error.message);
+    else if (exhausted) setStatus("Call limit reached", "Checks pause until the limit resets (daily at " + resetTime() + "). Drive as normal.", "warn");
+    else if (farShowing) {
+      setStatus("Is that the right place?", "Google's route is " + Math.round(lastRouteM / T.METERS_PER_MILE) + " mi long. Add the city and state to the destination, then tap Stop and Start.", "bad");
+    }
+    else if (advice && usingAddress) {
+      setStatus("Traffic in " + miles(advice.remainingM) + " mi", "Turn on location to get speed advice.", "warn");
+      showingJam = true;
+    }
+    else if (advice) { adviceStatus(advice.advice, advice.remainingM); showingJam = true; }
+    else if (delay !== null && !m.state.jam) { delayStatus(delay); showingJam = false; }
+    else if (showingJam && !m.state.jam) { setStatus("Past the traffic", "Keep your speed.", "good"); showingJam = false; }
+    else if (manual && events.length === 0) setStatus("Already checking", "Wait a moment and try again.", "");
+
+    if (note && !error && !exhausted && !farShowing) addDetail(note);
+    if (usingAddress && !error && !advice) addDetail("Using your start address, so speed advice is off until location works.");
+    if (fasterSpeech && !(advice && advice.advice.kind !== "none")) say(fasterSpeech); // advice speaks first
+  }
+  function runStep(manual) { step(manual).catch((e) => log(String(e), true)); }
+
+  let wakeLock = null;
+  async function keepAwake() { try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {} }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && running) keepAwake(); });
+
+  function startTrip() {
+    if (!store.get("tsa.key")) {
+      $("settings").open = true;
+      setStatus("Add your Google key first", "Open Settings below, paste the key and tap Save key.", "warn");
+      $("key").focus();
+      return;
+    }
+    if (!$("dest").value.trim()) { setStatus("Where are you going?", "Type a destination, then tap Start.", "warn"); $("dest").focus(); return; }
+    monitor = null; odometerM = 0; prev = null; fix = null; lastRouteM = null; roughWarned = false;
+    $("speed").textContent = "--"; $("delay").textContent = "--";
+    running = true;
+    $("toggle").textContent = "Stop"; $("toggle").className = "stop big";
+    stopLocation();
+    startLocation(); // inside the tap, so Safari can show its location prompt
+    if ("speechSynthesis" in window && $("speak").checked) window.speechSynthesis.speak(new SpeechSynthesisUtterance("Watching traffic."));
+    keepAwake();
+    if (locState === "finding") waitForLocation();
+    timer = setInterval(() => runStep(), 5000);
+  }
+  function stopTrip() {
+    clearInterval(timer); timer = null; running = false;
+    stopLocation(); locState = "off";
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    $("toggle").textContent = "Start"; $("toggle").className = "primary big";
+    showHelp(null);
+    setStatus("Stopped", "Tap Start when you're ready.", "");
+  }
+  $("toggle").onclick = () => (running ? stopTrip() : startTrip());
+
+  function manual(kind) {
+    if (!store.get("tsa.key")) { setStatus("Add your Google key first", "Paste it above and tap Save key.", "warn"); return; }
+    if (watchId === null && locState !== "denied" && locState !== "ok") startLocation();
+    if (!fix && !$("origin").value.trim()) pendingManual = kind;
+    runStep(kind);
+  }
+  $("checkNow").onclick = () => manual("check");
+  $("locateNow").onclick = () => manual("locate");
+
+  if (!store.get("tsa.key")) setStatus("Welcome", "Open Settings, paste your Google key, then type where you're going and tap Start.", "");
+})();
+</script>
+</body>
+</html>
