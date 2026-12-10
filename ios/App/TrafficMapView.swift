@@ -66,28 +66,31 @@ struct TrafficMapView: UIViewRepresentable {
             c.jamMarker = marker
             if isNew {
                 map.selectedMarker = marker // show the caption without a tap
-                if following, let me {
-                    // First time: zoom out so both you and the jam are on screen.
-                    let bounds = GMSCoordinateBounds(coordinate: me, coordinate: position)
-                    map.animate(with: GMSCameraUpdate.fit(bounds, withPadding: 60))
-                    c.lastMe = me
-                }
+                c.lastMe = nil // let the follow step below frame you and the jam
             } else if map.selectedMarker === marker {
                 map.selectedMarker = marker // refresh the caption
             }
         } else if let marker = c.jamMarker {
             marker.map = nil
             c.jamMarker = nil
+            c.centered = false // zoom back in on you once the jam is gone
         }
 
-        // Follow the driver. Panning keeps the zoom, so after the jam fit both stay in view a while.
+        // Follow the driver. While a jam is shown, keep you and the jam both in view, with room
+        // above for the jam's caption and the speed badge, so the caption isn't cut off.
         if following, let me {
-            if !c.centered {
+            let moved = c.lastMe.map { $0.latitude != me.latitude || $0.longitude != me.longitude } ?? true
+            if let marker = c.jamMarker {
+                if moved {
+                    let bounds = GMSCoordinateBounds(coordinate: me, coordinate: marker.position)
+                    let insets = UIEdgeInsets(top: 130, left: 90, bottom: 50, right: 90)
+                    map.animate(with: GMSCameraUpdate.fit(bounds, with: insets))
+                }
+                c.centered = true
+            } else if !c.centered {
                 map.camera = GMSCameraPosition(target: me, zoom: 15)
                 c.centered = true
-            } else if let last = c.lastMe, last.latitude == me.latitude, last.longitude == me.longitude {
-                // no movement, leave the camera alone
-            } else {
+            } else if moved {
                 map.animate(toLocation: me)
             }
             c.lastMe = me
