@@ -44,6 +44,28 @@ test("firstJam ignores tiny jams", () => {
   assert.equal(jam, null); // 0.1 mile < 200 m
 });
 
+test("trafficSpans splits the route by speed and merges touching stretches", () => {
+  const spans = T.trafficSpans(line, [
+    { start: 0, end: 20, speed: "NORMAL" },
+    { start: 20, end: 25, speed: "TRAFFIC_JAM" },
+    { start: 25, end: 30, speed: "TRAFFIC_JAM" },
+    { start: 30, end: 50, speed: "SLOW" },
+  ]);
+  assert.deepEqual(spans.map((s) => s.speed), ["NORMAL", "TRAFFIC_JAM", "SLOW"]);
+  assert.deepEqual(spans.map((s) => s.points.length), [21, 11, 21]);
+  assert.deepEqual(spans[0].points[20], spans[1].points[0]); // no gap in the line
+});
+
+test("trafficSpans: gaps and missing intervals are unspecified, indices clamp", () => {
+  assert.deepEqual(T.trafficSpans(line, [{ start: 10, end: 20, speed: "SLOW" }]).map((s) => s.speed),
+    ["SPEED_UNSPECIFIED", "SLOW", "SPEED_UNSPECIFIED"]);
+  assert.deepEqual(T.trafficSpans(line, []).map((s) => s.speed), ["SPEED_UNSPECIFIED"]);
+  assert.deepEqual(T.trafficSpans(line.slice(0, 1), []), []);
+  const clamped = T.trafficSpans(line, [{ start: 40, end: 999, speed: "TRAFFIC_JAM" }]);
+  assert.equal(clamped[clamped.length - 1].speed, "TRAFFIC_JAM");
+  assert.deepEqual(clamped[clamped.length - 1].points.at(-1), line[50]);
+});
+
 const mph = T.mphToMps;
 
 test("advice: ease off to reach the jam as it clears", () => {

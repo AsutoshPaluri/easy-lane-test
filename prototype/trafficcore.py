@@ -171,6 +171,48 @@ def first_jam(points: Sequence[LatLng], intervals: Sequence[SpeedInterval],
     return None
 
 
+@dataclass(frozen=True)
+class TrafficSpan:
+    speed: str
+    points: List[LatLng]  # consecutive spans share their joining point
+
+
+def traffic_spans(points: Sequence[LatLng], intervals: Sequence[SpeedInterval]) -> List[TrafficSpan]:
+    """Splits the route into stretches of one speed category, for drawing on the map.
+
+    Gaps between intervals (and a route with no intervals) come back as
+    SPEED_UNSPECIFIED. Touching stretches of the same speed are merged.
+    """
+    if len(points) < 2:
+        return []
+    last = len(points) - 1
+    out: List[TrafficSpan] = []
+    bounds: List[list] = []  # [start, end, speed]
+
+    def add(start: int, end: int, speed: str) -> None:
+        if bounds and bounds[-1][2] == speed and bounds[-1][1] == start:
+            bounds[-1][1] = end
+        else:
+            bounds.append([start, end, speed])
+
+    cursor = 0
+    for iv in sorted(intervals, key=lambda iv: iv.start_index):
+        start = max(0, min(iv.start_index, last))
+        end = max(0, min(iv.end_index, last))
+        if end <= cursor or end <= start:
+            continue
+        start = max(start, cursor)
+        if start > cursor:
+            add(cursor, start, SPEED_UNSPECIFIED)
+        add(start, end, iv.speed)
+        cursor = end
+    if cursor < last:
+        add(cursor, last, SPEED_UNSPECIFIED)
+    for start, end, speed in bounds:
+        out.append(TrafficSpan(speed=speed, points=list(points[start:end + 1])))
+    return out
+
+
 # --------------------------------------------------------------------------
 # Speed advice (Asutosh's rules)
 # --------------------------------------------------------------------------

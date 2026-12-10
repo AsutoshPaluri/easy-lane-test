@@ -88,6 +88,33 @@
     return null;
   }
 
+  // Splits the route into stretches of one speed category, for drawing on the map.
+  // Gaps (and a route with no intervals) are SPEED_UNSPECIFIED; touching stretches of one speed merge.
+  // Consecutive spans share their joining point, so the drawn line has no gaps.
+  function trafficSpans(points, intervals) {
+    if (points.length < 2) return [];
+    const last = points.length - 1;
+    const clampIdx = (i) => Math.max(0, Math.min(i, last));
+    const bounds = [];
+    const add = (start, end, speed) => {
+      const prev = bounds[bounds.length - 1];
+      if (prev && prev.speed === speed && prev.end === start) prev.end = end;
+      else bounds.push({ start, end, speed });
+    };
+    let cursor = 0;
+    for (const iv of [...(intervals || [])].sort((x, y) => x.start - y.start)) {
+      let start = clampIdx(iv.start);
+      const end = clampIdx(iv.end);
+      if (end <= cursor || end <= start) continue;
+      start = Math.max(start, cursor);
+      if (start > cursor) add(cursor, start, "SPEED_UNSPECIFIED");
+      add(start, end, iv.speed);
+      cursor = end;
+    }
+    if (cursor < last) add(cursor, last, "SPEED_UNSPECIFIED");
+    return bounds.map((b) => ({ speed: b.speed, points: points.slice(b.start, b.end + 1) }));
+  }
+
   const DEFAULT_ADVICE = {
     floorBelowLimitMph: 5,
     minChangeMph: 2,
@@ -292,7 +319,7 @@
 
   const api = {
     MPS_PER_MPH, METERS_PER_MILE, mphToMps, mpsToMph, parseDuration, parseSpeedIntervals,
-    decodePolyline, haversineM, cumulativeDistances, firstJam, adviseSpeed, DEFAULT_ADVICE,
+    decodePolyline, haversineM, cumulativeDistances, firstJam, trafficSpans, adviseSpeed, DEFAULT_ADVICE,
     DEFAULT_LIMITS, makeBudget, DEFAULT_MONITOR, makeMonitor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

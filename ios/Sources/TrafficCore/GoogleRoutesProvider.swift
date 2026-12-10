@@ -45,6 +45,11 @@ public final class GoogleRoutesProvider: TrafficProvider {
     private let http: HTTPClient
     private let now: () -> Date
 
+    /// When true, the next plain delay check also asks for the route shape (for the map),
+    /// then turns itself off. Set it at trip start. The polyline field doesn't change the SKU:
+    /// TRAFFIC_AWARE routing is what bills as Pro.
+    public var routeShapeOnNextCheck = false
+
     /// `bundleIdentifier` is sent as X-Ios-Bundle-Identifier so an iOS-restricted key works.
     public init(apiKey: String, bundleIdentifier: String? = nil,
                 http: HTTPClient = URLSessionHTTPClient(), now: @escaping () -> Date = Date.init) {
@@ -64,8 +69,14 @@ public final class GoogleRoutesProvider: TrafficProvider {
     public func checkDelay(origin: Place, destination: Place, alternatives: Bool) async throws -> RouteCheck {
         var body = baseBody(origin: Self.waypoint(origin), destination: Self.waypoint(destination))
         if alternatives { body["computeAlternativeRoutes"] = true }
-        let routes = try await send(body, fieldMask: "routes.duration,routes.staticDuration")
+        let wantShape = routeShapeOnNextCheck && !alternatives
+        if wantShape { routeShapeOnNextCheck = false }
+        let mask = "routes.duration,routes.staticDuration" + (wantShape ? ",routes.polyline.encodedPolyline" : "")
+        let routes = try await send(body, fieldMask: mask)
         var check = try Self.summary(routes[0])
+        if wantShape, let encoded = routes[0].polyline?.encodedPolyline {
+            check.points = try Polyline.decode(encoded)
+        }
         check.alternativeDurationsS = try routes.dropFirst().map { try RoutesDuration.parse($0.duration) ?? 0 }
         return check
     }

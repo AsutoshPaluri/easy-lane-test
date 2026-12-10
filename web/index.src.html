@@ -18,6 +18,7 @@
           --accent: #5b9dff; --good: #4cc26b; --warn: #f0a94b; --bad: #ff6b6b; --help: #2a2214; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; } /* classes that set display would otherwise show hidden boxes */
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--fg); font: 16px/1.45 var(--font);
   padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
@@ -52,6 +53,18 @@ details.panel[open] > summary { margin-bottom: 4px; }
 .log { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); max-height: 220px; overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .log li { overflow-wrap: anywhere; }
 .err { color: var(--bad); }
+/* Map: Google's map only (the Routes terms forbid other maps). */
+.mapwrap { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); }
+#map { height: 46vh; min-height: 260px; width: 100%; }
+.badge { position: absolute; top: 10px; left: 10px; background: #fff; color: #17202a; border: 5px solid var(--accent);
+  border-radius: 14px; padding: 6px 12px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); line-height: 1.05; }
+.badge b { display: block; font-size: 40px; font-variant-numeric: tabular-nums; }
+.badge span { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.recenter { position: absolute; bottom: 28px; right: 10px; flex: none; padding: 8px 12px; font-size: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+.mapnote { position: absolute; left: 0; right: 0; top: 0; bottom: 0; margin: 0; display: grid; place-items: center; padding: 20px;
+  text-align: center; color: var(--muted); background: var(--panel); font-size: 15px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 8px 12px; border-top: 1px solid var(--line); }
+.legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
 </style>
 </head>
 <body>
@@ -60,6 +73,18 @@ details.panel[open] > summary { margin-bottom: 4px; }
     <h1>Easy Lane</h1>
     <p class="sub">Set it up before you drive.</p>
   </header>
+
+  <section class="mapwrap" id="mapPanel" hidden>
+    <div id="map" role="region" aria-label="Map of your route with traffic"></div>
+    <div id="mapBadge" class="badge" hidden aria-hidden="true"><b id="badgeMph">--</b><span>mph suggested</span></div>
+    <button id="recenter" class="recenter" type="button" hidden>Re-center</button>
+    <p id="mapNote" class="mapnote" hidden></p>
+    <div class="legend" aria-hidden="true">
+      <span><i style="background:#1f6feb"></i>Your route</span>
+      <span><i style="background:#f0a020"></i>Slow</span>
+      <span><i style="background:#d32f2f"></i>Jam</span>
+    </div>
+  </section>
 
   <section class="panel" aria-live="polite">
     <div id="headline" class="headline">Ready</div>
@@ -238,6 +263,8 @@ details.panel[open] > summary { margin-bottom: 4px; }
 
   // ---- Routes API provider (Google) ----
   let lastRouteM = null; // length of the main route from the last delay check
+  const ROUTE_ON_FIRST_CHECK = true; // ask for the route shape on the trip's first Pro check
+  let routeShapeAsked = false;
   function waypoint(loc) {
     if (Array.isArray(loc)) return { location: { latLng: { latitude: loc[0], longitude: loc[1] } } };
     return { address: String(loc) };
@@ -262,8 +289,13 @@ details.panel[open] > summary { margin-bottom: 4px; }
     async checkDelay(origin, dest, opts) {
       const body = { origin: waypoint(origin), destination: waypoint(dest), travelMode: "DRIVE", routingPreference: "TRAFFIC_AWARE" };
       if (opts && opts.alternatives) body.computeAlternativeRoutes = true;
-      const rs = await routes(body, "routes.duration,routes.staticDuration,routes.distanceMeters");
+      // Route shape on the trip's first check only, so the map has a line before any jam is found.
+      // The polyline field doesn't change the SKU (traffic-aware routing is what bills as Pro).
+      const wantShape = ROUTE_ON_FIRST_CHECK && !routeShapeAsked && !(opts && opts.alternatives);
+      if (wantShape) routeShapeAsked = true;
+      const rs = await routes(body, "routes.duration,routes.staticDuration,routes.distanceMeters" + (wantShape ? ",routes.polyline.encodedPolyline" : ""));
       const out = summary(rs[0]);
+      if (wantShape && rs[0].polyline && rs[0].polyline.encodedPolyline) mapView.route(T.decodePolyline(rs[0].polyline.encodedPolyline), [], false);
       if (typeof rs[0].distanceMeters === "number") lastRouteM = rs[0].distanceMeters;
       out.alternativeDurationsS = rs.slice(1).map((r) => T.parseDuration(r.duration) || 0);
       return out;
@@ -278,6 +310,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
       out.intervals = T.parseSpeedIntervals(r.travelAdvisory && r.travelAdvisory.speedReadingIntervals);
       const jams = out.intervals.filter((iv) => iv.speed === "TRAFFIC_JAM").length;
       log("Enterprise call: " + out.intervals.length + " traffic stretches, " + jams + " marked as jams.");
+      mapView.route(out.points, out.intervals, true);
       return out;
     },
     async checkSegment(start, end, offsetS) {
@@ -289,6 +322,102 @@ details.panel[open] > summary { margin-bottom: 4px; }
       return out;
     },
   };
+
+  // ---- map (Maps JavaScript API; loaded once per page, at the first Start, so it bills one map load) ----
+  const mapView = (function () {
+    const COLORS = { NORMAL: "#1f6feb", SPEED_UNSPECIFIED: "#1f6feb", SLOW: "#f0a020", TRAFFIC_JAM: "#d32f2f" };
+    let g = null, map = null, me = null, lines = [], jamMarker = null, jamInfo = null, follow = true, centered = false;
+    let loading = null, failed = false, pendingRoute = null;
+    function note(text) { $("mapNote").textContent = text || ""; $("mapNote").hidden = !text; }
+    window.gm_authFailure = () => { // Google calls this when the key can't load the map
+      failed = true;
+      note("The map didn't load. In Google Cloud Console, add \"Maps JavaScript API\" to this key's API restrictions. Traffic advice still works without the map.");
+      log("Map failed: the key isn't allowed to use the Maps JavaScript API.", true);
+    };
+    function load(key) {
+      if (loading) return loading;
+      loading = new Promise((resolve, reject) => {
+        window.__easyLaneMapReady = () => resolve(window.google.maps);
+        const sc = document.createElement("script");
+        sc.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key) + "&v=weekly&loading=async&callback=__easyLaneMapReady";
+        sc.async = true;
+        sc.onerror = () => reject(new Error("Couldn't load Google Maps."));
+        document.head.append(sc);
+      });
+      return loading;
+    }
+    async function show() {
+      $("mapPanel").hidden = false;
+      if (map || failed) return;
+      const key = store.get("tsa.key");
+      if (!key) return;
+      note("Loading map…");
+      try { g = await load(key); }
+      catch (e) { note("Can't load the map right now. Traffic advice still works."); log(String(e.message || e), true); return; }
+      if (failed) return;
+      map = new g.Map($("map"), {
+        center: { lat: 39.5, lng: -98.35 }, zoom: 4, disableDefaultUI: true, zoomControl: true,
+        gestureHandling: "greedy", clickableIcons: false,
+      });
+      new g.TrafficLayer().setMap(map); // Google's live traffic colors; part of the map load, no Routes calls
+      map.addListener("dragstart", () => { follow = false; $("recenter").hidden = false; });
+      note("");
+      if (fix) position(fix.point);
+      if (pendingRoute) { route(...pendingRoute); pendingRoute = null; }
+    }
+    $("recenter").onclick = () => { follow = true; $("recenter").hidden = true; if (fix && map) map.panTo(ll(fix.point)); };
+    const ll = (p) => ({ lat: p[0], lng: p[1] });
+    function position(point) {
+      if (!map) return;
+      if (!me) {
+        me = new g.Marker({ map, zIndex: 10, title: "You", clickable: false, icon: {
+          path: g.SymbolPath.CIRCLE, scale: 8, fillColor: "#1f6feb", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 } });
+      }
+      me.setPosition(ll(point));
+      if (!centered) { map.setCenter(ll(point)); map.setZoom(15); centered = true; }
+      else if (follow) map.panTo(ll(point));
+    }
+    // points: [[lat,lng]]; intervals from the Enterprise call, or [] for the plain route shape.
+    function route(points, intervals, hasTraffic) {
+      if (!map) { pendingRoute = [points, intervals, hasTraffic]; return; }
+      for (const l of lines) l.setMap(null);
+      lines = T.trafficSpans(points, intervals).map((sp) => new g.Polyline({
+        map, path: sp.points.map(ll), strokeColor: COLORS[sp.speed] || COLORS.NORMAL,
+        strokeOpacity: hasTraffic ? 0.95 : 0.75, strokeWeight: 7, zIndex: sp.speed === "TRAFFIC_JAM" ? 3 : 2, clickable: false,
+      }));
+    }
+    // Jam pin with its distance and rough clear time. Text only, no HTML.
+    function jam(point, text) {
+      if (!map) return;
+      if (!jamMarker) {
+        jamMarker = new g.Marker({ map, zIndex: 9, title: "Traffic jam", label: { text: "!", color: "#fff", fontWeight: "700" }, icon: {
+          path: g.SymbolPath.CIRCLE, scale: 12, fillColor: "#d32f2f", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 } });
+        jamInfo = new g.InfoWindow({ disableAutoPan: true });
+        jamMarker.addListener("click", () => jamInfo.open({ map, anchor: jamMarker }));
+        const div = document.createElement("div");
+        div.style.cssText = "font:600 15px/1.3 system-ui,sans-serif;color:#17202a";
+        jamInfo.setContent(div);
+        jamInfo.open({ map, anchor: jamMarker });
+        // First time: zoom out so both you and the jam are on screen.
+        if (follow && fix) { const b = new g.LatLngBounds(); b.extend(ll(fix.point)); b.extend(ll(point)); map.fitBounds(b, 60); }
+      }
+      jamMarker.setPosition(ll(point));
+      jamInfo.getContent().textContent = text;
+    }
+    function clearJam() {
+      if (jamMarker) { jamMarker.setMap(null); jamMarker = null; }
+      if (jamInfo) { jamInfo.close(); jamInfo = null; }
+      badge(null);
+    }
+    // The suggested speed comes straight from the core's adviseSpeed, which enforces the rules.
+    function badge(mph) { $("mapBadge").hidden = mph === null; if (mph !== null) $("badgeMph").textContent = mph; }
+    function reset() {
+      clearJam();
+      for (const l of lines) l.setMap(null);
+      lines = []; pendingRoute = null; follow = true; $("recenter").hidden = true;
+    }
+    return { show, position, route, jam, clearJam, badge, reset };
+  })();
 
   // ---- location ----
   // locState: off | finding | ok | slow | denied | unsupported
@@ -306,6 +435,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
     }
     if (c.accuracy <= 50) prev = { point: here, time: pos.timestamp };
     fix = { point: here, speed: speed || 0, accuracy: c.accuracy };
+    mapView.position(here);
     $("speed").textContent = Math.round(T.mpsToMph(fix.speed));
     if (c.accuracy > 200 && !roughWarned) {
       roughWarned = true;
@@ -495,6 +625,15 @@ details.panel[open] > summary { margin-bottom: 4px; }
     if (note && !error && !exhausted && !farShowing) addDetail(note);
     if (usingAddress && !error && !advice) addDetail("Using your start address, so speed advice is off until location works.");
     if (fasterSpeech && !(advice && advice.advice.kind !== "none")) say(fasterSpeech); // advice speaks first
+
+    // Map: jam pin with distance and rough clear time, and the suggested speed badge.
+    if (m.state.jam && advice) {
+      const clearAt = m.state.jam.clearAt;
+      const when = clearAt ? "should clear around " + clearAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : (m.state.jam.probed ? "clear time unknown" : "checking clear time");
+      mapView.jam(m.state.jam.jam.startPoint, "Jam in " + miles(advice.remainingM) + " mi, " + when);
+      mapView.badge(advice.advice.kind === "ease_off" && !usingAddress ? advice.advice.targetMph : null);
+    } else if (!m.state.jam) mapView.clearJam();
   }
   function runStep(manual) { step(manual).catch((e) => log(String(e), true)); }
 
@@ -510,7 +649,9 @@ details.panel[open] > summary { margin-bottom: 4px; }
       return;
     }
     if (!$("dest").value.trim()) { setStatus("Where are you going?", "Type a destination, then tap Start.", "warn"); $("dest").focus(); return; }
-    monitor = null; odometerM = 0; prev = null; fix = null; lastRouteM = null; roughWarned = false;
+    monitor = null; odometerM = 0; prev = null; fix = null; lastRouteM = null; roughWarned = false; routeShapeAsked = false;
+    mapView.reset();
+    mapView.show();
     $("speed").textContent = "--"; $("delay").textContent = "--";
     running = true;
     $("toggle").textContent = "Stop"; $("toggle").className = "stop big";
@@ -527,6 +668,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     $("toggle").textContent = "Start"; $("toggle").className = "primary big";
     showHelp(null);
+    mapView.clearJam();
     setStatus("Stopped", "Tap Start when you're ready.", "");
   }
   $("toggle").onclick = () => (running ? stopTrip() : startTrip());
@@ -534,6 +676,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
   function manual(kind) {
     if (!store.get("tsa.key")) { setStatus("Add your Google key first", "Paste it above and tap Save key.", "warn"); return; }
     if (watchId === null && locState !== "denied" && locState !== "ok") startLocation();
+    mapView.show();
     if (!fix && !$("origin").value.trim()) pendingManual = kind;
     runStep(kind);
   }

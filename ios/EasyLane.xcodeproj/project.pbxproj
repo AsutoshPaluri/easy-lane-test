@@ -14,6 +14,8 @@
 		5CABA93DDA7522441B58B694 /* TripViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7E4BC1341E1238EC6988A36 /* TripViewModel.swift */; };
 		D2F5194FE84B22D9A53E0650 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 32BB636196F91ED59D7A4919 /* Assets.xcassets */; };
 		4B4BEA04FFECDFB5062A294E /* TrafficCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2BAFBE90D711F96380E9193E /* TrafficCore */; };
+		6CB47B87EC91D5FE022DAB20 /* TrafficMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BDD27079ADDE9C24DB4C11 /* TrafficMapView.swift */; };
+		52A4D39CB5868D75295829ED /* GoogleMaps in Frameworks */ = {isa = PBXBuildFile; productRef = 2E16E127B9E0351380817021 /* GoogleMaps */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +25,7 @@
 		1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		5AC1AE87EE4D3CFEE6C5FCAE /* EasyLaneApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyLaneApp.swift; sourceTree = "<group>"; };
 		C6BFD4B3B5699A99A78AE89B /* LocationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationService.swift; sourceTree = "<group>"; };
+		C2BDD27079ADDE9C24DB4C11 /* TrafficMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficMapView.swift; sourceTree = "<group>"; };
 		B7E4BC1341E1238EC6988A36 /* TripViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripViewModel.swift; sourceTree = "<group>"; };
 		7ECA4F52C504D53520A02786 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
 		598F73E95F0076ED8238F149 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Base.xcconfig"; sourceTree = "<group>"; };
@@ -37,6 +40,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4B4BEA04FFECDFB5062A294E /* TrafficCore in Frameworks */,
+				52A4D39CB5868D75295829ED /* GoogleMaps in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -59,6 +63,7 @@
 				1A4C8F32E95A9FD25E99B0F8 /* ContentView.swift */,
 				5AC1AE87EE4D3CFEE6C5FCAE /* EasyLaneApp.swift */,
 				C6BFD4B3B5699A99A78AE89B /* LocationService.swift */,
+				C2BDD27079ADDE9C24DB4C11 /* TrafficMapView.swift */,
 				B7E4BC1341E1238EC6988A36 /* TripViewModel.swift */,
 				7ECA4F52C504D53520A02786 /* Info.plist */,
 				598F73E95F0076ED8238F149 /* Base.xcconfig */,
@@ -95,6 +100,7 @@
 			name = EasyLane;
 			packageProductDependencies = (
 				2BAFBE90D711F96380E9193E /* TrafficCore */,
+				2E16E127B9E0351380817021 /* GoogleMaps */,
 			);
 			productName = EasyLane;
 			productReference = 7F6D01D6546BCD07518D8398 /* EasyLane.app */;
@@ -120,6 +126,7 @@
 			mainGroup = 2B731CEFC6751AAE0EC69B98;
 			packageReferences = (
 				00399ED3B3FA2FCA129B1CCE /* XCLocalSwiftPackageReference "." */,
+				A49846F1B8731A81A5531D37 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */,
 			);
 			productRefGroup = 86024CAD1E83101D97359D73 /* Products */;
 			projectDirPath = "";
@@ -151,6 +158,7 @@
 				62ADFAF7EDC910F8379C61C6 /* ContentView.swift in Sources */,
 				66B1B6467CB779C3D5564F5F /* EasyLaneApp.swift in Sources */,
 				A3F8D4032ECA600BDF57E87D /* LocationService.swift in Sources */,
+				6CB47B87EC91D5FE022DAB20 /* TrafficMapView.swift in Sources */,
 				5CABA93DDA7522441B58B694 /* TripViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -275,10 +283,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A49846F1B8731A81A5531D37 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googlemaps/ios-maps-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		2BAFBE90D711F96380E9193E /* TrafficCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = TrafficCore;
+		};
+		2E16E127B9E0351380817021 /* GoogleMaps */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A49846F1B8731A81A5531D37 /* XCRemoteSwiftPackageReference "ios-maps-sdk" */;
+			productName = GoogleMaps;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
