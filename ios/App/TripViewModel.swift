@@ -104,7 +104,8 @@ final class TripViewModel: ObservableObject {
         detail = ""
         laneHint = false
         currentMph = nil
-        clearJam()
+        lastDelayText = "-"
+        clearMap() // route line and jam go with the trip
         append("Trip stopped")
     }
 
