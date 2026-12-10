@@ -65,50 +65,110 @@ details.panel[open] > summary { margin-bottom: 4px; }
   text-align: center; color: var(--muted); background: var(--panel); font-size: 15px; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 8px 12px; border-top: 1px solid var(--line); }
 .legend i { display: inline-block; width: 18px; height: 5px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+/* ---- Map-first layout ---- */
+html, body { height: 100%; }
+body { padding: 0; overflow: hidden; }
+.app { height: 100dvh; display: flex; flex-direction: column; }
+.maparea { position: relative; flex: 1 1 auto; min-height: 200px; background: var(--bg); }
+#map { position: absolute; inset: 0; height: auto; min-height: 0; }
+.mapnote { background: var(--bg); }
+.topbar { position: absolute; left: 0; right: 0; top: 0; padding: max(10px, env(safe-area-inset-top)) 12px 0; display: grid; gap: 6px; pointer-events: none; }
+.topbar > * { pointer-events: auto; }
+.search { display: flex; align-items: center; gap: 6px; background: var(--panel); border-radius: 28px; padding: 4px 4px 4px 14px;
+  box-shadow: 0 2px 10px rgba(0,0,0,.25); max-width: 560px; width: 100%; margin: 0 auto; }
+.search .pin { width: 22px; height: 22px; fill: #d32f2f; flex: none; }
+.search input { border: 0; background: transparent; padding: 12px 6px; font-size: 17px; }
+.search input:focus-visible { outline: none; }
+.search:focus-within { box-shadow: 0 0 0 3px var(--accent), 0 2px 10px rgba(0,0,0,.25); }
+.iconbtn { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; display: grid; place-items: center; }
+.iconbtn svg, .fab svg { width: 24px; height: 24px; fill: var(--muted); }
+.chip { background: var(--panel); border-radius: 12px; padding: 8px 12px; box-shadow: 0 2px 8px rgba(0,0,0,.2); max-width: 560px; margin: 0 auto; width: 100%; }
+.badge { top: auto; bottom: 36px; left: 12px; /* clear of the Google logo */ border-radius: 50%; width: 104px; height: 104px; padding: 0; display: grid; place-content: center;
+  border: 7px solid #d32f2f; background: #fff; }
+.badge b { font-size: 38px; line-height: 1; }
+.badge span { font-size: 10px; line-height: 1.1; }
+.fab { position: absolute; right: 12px; bottom: 36px; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 0; background: var(--panel);
+  box-shadow: 0 2px 8px rgba(0,0,0,.3); display: grid; place-items: center; flex: none; }
+.fab svg { fill: var(--accent); }
+.sheet { flex: none; max-height: 52dvh; overflow: auto; background: var(--panel); border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 14px rgba(0,0,0,.18); padding: 16px 16px max(14px, env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.sheet > * { max-width: 560px; width: 100%; margin: 0 auto; }
+.sheet .headline { font-size: 28px; }
+.sheet .detail { font-size: 17px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; }
+.stat { background: var(--bg); border-radius: 12px; padding: 8px 10px; display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.stat b { font-size: 22px; line-height: 1.1; }
+.stat span { font-size: 12px; color: var(--muted); }
+.stat.limit { grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; }
+.stat.limit > div { display: grid; justify-items: center; }
+.stat.limit button { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; }
+.legend { border-top: 0; padding: 0; gap: 14px; font-size: 12px; }
+.legend .credit { margin-left: auto; }
+dialog.settings { width: min(560px, 100vw); max-width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0 auto; border: 0; padding: 0 16px 24px;
+  background: var(--bg); color: var(--fg); overflow: auto; }
+dialog.settings::backdrop { background: rgba(0,0,0,.4); }
+.settingshead { position: sticky; top: 0; z-index: 1; background: var(--bg); display: flex; justify-content: space-between; align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 0 10px; }
+.settingshead h2 { margin: 0; font-size: 20px; }
+.settingshead .close { flex: none; padding: 8px 16px; }
+dialog.settings .group:first-of-type { border-top: 0; }
+@media (min-height: 700px) { .sheet .headline { font-size: 30px; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Easy Lane</h1>
-    <p class="sub">Set it up before you drive.</p>
-  </header>
-
-  <section class="mapwrap" id="mapPanel" hidden>
-    <div id="map" role="region" aria-label="Map of your route with traffic"></div>
-    <div id="mapBadge" class="badge" hidden aria-hidden="true"><b id="badgeMph">--</b><span>mph suggested</span></div>
-    <button id="recenter" class="recenter" type="button" hidden>Re-center</button>
+<!-- Map-first layout: the Google map fills the screen, the "Where to?" bar floats on top,
+     and the Easy Lane card sits below the map so Google's logo stays visible. -->
+<div class="app">
+  <div class="maparea" id="mapPanel">
+    <div id="map" role="region" aria-label="Map with live traffic and your route"></div>
     <p id="mapNote" class="mapnote" hidden></p>
-    <div class="legend" aria-hidden="true">
-      <span><i style="background:#1f6feb"></i>Your route</span>
-      <span><i style="background:#f0a020"></i>Slow</span>
-      <span><i style="background:#d32f2f"></i>Jam</span>
-    </div>
-  </section>
 
-  <section class="panel" aria-live="polite">
+    <div class="topbar">
+      <div class="search">
+        <svg class="pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+        <input id="dest" type="text" autocomplete="street-address" placeholder="Where to?" aria-label="Where are you going?" enterkeyhint="go">
+        <button id="openSettings" class="iconbtn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+        </button>
+      </div>
+      <p id="destHint" class="hint chip" hidden></p>
+    </div>
+
+    <div id="mapBadge" class="badge" hidden aria-hidden="true"><b id="badgeMph">--</b><span>mph<br>suggested</span></div>
+    <button id="recenter" class="fab" type="button" hidden aria-label="Re-center on you">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 3h-2.1A7 7 0 0 0 13 5.1V3h-2v2.1A7 7 0 0 0 5.1 11H3v2h2.1A7 7 0 0 0 11 18.9V21h2v-2.1a7 7 0 0 0 5.9-5.9H21z"/></svg>
+    </button>
+  </div>
+
+  <section class="sheet" id="sheet" aria-live="polite">
     <div id="headline" class="headline">Ready</div>
     <div id="detail" class="detail">Type where you're going and tap Start.</div>
     <div id="help" class="help" hidden></div>
-    <div class="mini">
-      <span>Your speed <b id="speed">--</b> mph</span>
-      <span>Traffic delay <b id="delay">--</b></span>
+    <div class="stats">
+      <div class="stat"><b id="speed">--</b><span>mph now</span></div>
+      <div class="stat"><b id="delay">--</b><span>delay</span></div>
+      <div class="stat limit">
+        <button id="limitDown" type="button" aria-label="Lower the speed limit">−</button>
+        <div><b id="limitShow">65</b><span>limit</span></div>
+        <button id="limitUp" type="button" aria-label="Raise the speed limit">+</button>
+      </div>
+    </div>
+    <input id="limit" type="hidden" value="65">
+    <button id="toggle" class="primary big" type="button">Start</button>
+    <div class="legend" aria-hidden="true">
+      <span><i style="background:#1f6feb"></i>Route</span>
+      <span><i style="background:#f0a020"></i>Slow</span>
+      <span><i style="background:#d32f2f"></i>Jam</span>
+      <span class="credit" translate="no">Traffic data: Google Maps</span>
     </div>
   </section>
+</div>
 
-  <section class="panel">
-    <label for="dest">Where are you going?
-      <input id="dest" type="text" autocomplete="street-address" placeholder="Street, city, state">
-    </label>
-    <p id="destHint" class="hint" hidden></p>
-    <label for="limit">Speed limit on your route (mph)
-      <input id="limit" type="number" inputmode="numeric" min="25" max="85" value="65">
-    </label>
-    <button id="toggle" class="primary big" type="button">Start</button>
-  </section>
-
-  <details class="panel" id="settings">
-    <summary>Settings</summary>
+<dialog id="settings" class="settings" aria-labelledby="settingsTitle">
+  <div class="settingshead">
+    <h2 id="settingsTitle">Settings</h2>
+    <button id="closeSettings" type="button" class="close">Done</button>
+  </div>
 
     <div class="group">
       <h2>Google key</h2>
@@ -119,7 +179,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
         <button id="saveKey" type="button">Save key</button>
         <button id="forgetKey" type="button">Forget key</button>
       </div>
-      <p class="note">Restrict the key to the Routes API and to this site's address in Google Cloud Console, and set a daily quota there.</p>
+      <p class="note">Restrict the key to the Routes API and Maps JavaScript API, and to this site's address, in Google Cloud Console, and set a daily quota there.</p>
     </div>
 
     <div class="group">
@@ -151,10 +211,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
       <h2>Log</h2>
       <ul class="log" id="log"></ul>
     </div>
-  </details>
-
-  <p class="note" translate="no">Traffic data: Google Maps</p>
-</main>
+</dialog>
 
 <script>
 // Pure logic for the phone web test page. A port of prototype/trafficcore.py.
@@ -530,6 +587,20 @@ details.panel[open] > summary { margin-bottom: 4px; }
   }
 
   // ---- settings ----
+  // ---- settings sheet ----
+  function openSettings() { if (!$("settings").open) $("settings").showModal(); }
+  $("openSettings").onclick = openSettings;
+  $("closeSettings").onclick = () => $("settings").close();
+  // ---- speed limit stepper (5 mph steps, 25 to 85) ----
+  function setLimit(v) {
+    const n = Math.max(25, Math.min(85, Math.round((Number(v) || 65) / 5) * 5));
+    $("limit").value = String(n); $("limitShow").textContent = n;
+    $("limit").dispatchEvent(new Event("change"));
+  }
+  $("limitDown").onclick = () => setLimit(Number($("limit").value) - 5);
+  $("limitUp").onclick = () => setLimit(Number($("limit").value) + 5);
+  $("dest").addEventListener("keydown", (e) => { if (e.key === "Enter" && !running) { $("dest").blur(); startTrip(); } });
+
   for (const id of ["dest", "limit", "lookahead", "origin"]) {
     const saved = store.get("tsa." + id);
     if (saved !== null) $(id).value = saved;
@@ -541,6 +612,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
     if (!v) { log("Paste a key first.", true); return; }
     store.set("tsa.key", v); $("key").value = ""; $("key").placeholder = "Saved key in use"; log("Key saved in this browser.");
     if (!running) setStatus("Key saved", "Type where you're going and tap Start.", "good");
+    mapView.show();
   };
   $("forgetKey").onclick = () => { store.del("tsa.key"); $("key").placeholder = ""; log("Key removed from this browser."); };
 
@@ -558,6 +630,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
   }
   $("dest").addEventListener("input", checkDestHint);
   checkDestHint();
+  $("limitShow").textContent = $("limit").value;
 
   // ---- budget ----
   let budgetState = {};
@@ -674,7 +747,6 @@ details.panel[open] > summary { margin-bottom: 4px; }
       return loading;
     }
     async function show() {
-      $("mapPanel").hidden = false;
       if (map || failed) return;
       const key = store.get("tsa.key");
       if (!key) return;
@@ -683,7 +755,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
       catch (e) { note("Can't load the map right now. Traffic advice still works."); log(String(e.message || e), true); return; }
       if (failed) return;
       map = new g.Map($("map"), {
-        center: { lat: 39.5, lng: -98.35 }, zoom: 4, disableDefaultUI: true, zoomControl: true,
+        center: { lat: 39.5, lng: -98.35 }, zoom: 4, disableDefaultUI: true,
         gestureHandling: "greedy", clickableIcons: false,
       });
       new g.TrafficLayer().setMap(map); // Google's live traffic colors; part of the map load, no Routes calls
@@ -707,7 +779,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
     }
     function frameJam(point) {
       const b = new g.LatLngBounds(); b.extend(ll(point)); b.extend(jamMarker.getPosition());
-      map.fitBounds(b, { top: 130, left: 90, bottom: 50, right: 90 }); // room above for the caption and badge
+      map.fitBounds(b, { top: 150, left: 70, bottom: 130, right: 70 }); // room for the search bar, caption and speed sign
     }
     // points: [[lat,lng]]; intervals from the Enterprise call, or [] for the plain route shape.
     function route(points, intervals, hasTraffic) {
@@ -974,7 +1046,7 @@ details.panel[open] > summary { margin-bottom: 4px; }
 
   function startTrip() {
     if (!store.get("tsa.key")) {
-      $("settings").open = true;
+      openSettings();
       setStatus("Add your Google key first", "Open Settings below, paste the key and tap Save key.", "warn");
       $("key").focus();
       return;
@@ -1014,7 +1086,16 @@ details.panel[open] > summary { margin-bottom: 4px; }
   $("checkNow").onclick = () => manual("check");
   $("locateNow").onclick = () => manual("locate");
 
-  if (!store.get("tsa.key")) setStatus("Welcome", "Open Settings, paste your Google key, then type where you're going and tap Start.", "");
+  if (!store.get("tsa.key")) setStatus("Welcome", "Tap the gear, paste your Google key, then type where you're going and tap Start.", "");
+  else {
+    mapView.show(); // the map is the screen, so load it straight away (one map load per visit)
+    // If location is already allowed, center on you now; otherwise wait for Start to ask.
+    if (navigator.permissions && navigator.geolocation) {
+      navigator.permissions.query({ name: "geolocation" }).then((st) => {
+        if (st.state === "granted") navigator.geolocation.getCurrentPosition((pos) => mapView.position([pos.coords.latitude, pos.coords.longitude]), () => {}, { maximumAge: 60000, timeout: 10000 });
+      }).catch(() => {});
+    }
+  }
 })();
 </script>
 </body>
