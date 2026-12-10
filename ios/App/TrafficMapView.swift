@@ -11,6 +11,7 @@ struct TrafficMapView: UIViewRepresentable {
     var spans: [TrafficSpan]
     var hasTraffic: Bool
     var jam: Coordinate?
+    var jamTitle: String
     var jamCaption: String
     @Binding var following: Bool
 
@@ -60,7 +61,7 @@ struct TrafficMapView: UIViewRepresentable {
             let marker = c.jamMarker ?? GMSMarker()
             marker.position = position
             marker.icon = GMSMarker.markerImage(with: Self.jamColor)
-            marker.title = "Traffic jam"
+            marker.title = jamTitle
             marker.snippet = jamCaption
             marker.zIndex = 9
             marker.map = map
@@ -84,7 +85,8 @@ struct TrafficMapView: UIViewRepresentable {
             if let marker = c.jamMarker {
                 if moved {
                     let bounds = GMSCoordinateBounds(coordinate: me, coordinate: marker.position)
-                    let insets = UIEdgeInsets(top: 70, left: 70, bottom: 130, right: 70) // caption above, speed sign below
+                    // Wide side margins: the caption box is centred on the pin and can be ~200 pt wide.
+                    let insets = UIEdgeInsets(top: 90, left: 120, bottom: 130, right: 120)
                     map.animate(with: GMSCameraUpdate.fit(bounds, with: insets))
                 }
                 c.centered = true
