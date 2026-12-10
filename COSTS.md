@@ -14,6 +14,8 @@ Google Maps Platform pricing page (dated 2026-11-17), in USD per 1,000 billable 
 | Compute Routes **Enterprise** | traffic on polylines (from the SKU page summary, not verbatim, so confirm on the first bill) | 1,000 | $15.00 | $12.00 |
 | Navigation SDK, Navigation Request | each destination (per the SKU page summary) | 1,000 | $25.00 | $20.00 |
 | Roads, Speed Limits | Asset Tracking customers only | not available | | |
+| Dynamic Maps (Maps JavaScript API, web page map) | each map load (checked 2026-12-10) | 10,000 | $7.00 | |
+| Maps SDK for iOS (app map) | map loads | unlimited, no charge ("all mobile usage of the Maps SDK for iOS is unlimited") | | |
 
 - One request bills one SKU, the highest-priced feature it uses (SKU page).
 - Free caps reset every month and are shared across the whole billing account.
@@ -100,10 +102,20 @@ At Google list prices, a **$2–3 subscription does not pay for per-user polling
 4. **Share per road** once the terms allow it (section 5).
 5. **Rely on volume tiers.** Pro drops to $8 per 1,000 after 100k calls, which is about 90 heavy users, and to $3 after 1M.
 
-## 7. Guardrails that keep the bill at $0 in phases 1–2
+## 7. The map
+
+The screen shows Google's map: your position, Google's live traffic layer, the route line, the jam pin and the suggested speed. It has to be Google's map, because the Routes terms forbid showing Routes results on a non-Google map (so not Apple Maps).
+
+- **Map loads.** The web page loads the map once per page, at the first Start, so about 1 load a trip: 44 a month per user. The 10,000 free Dynamic Maps loads fit about 227 users, so the web map is **$0** at every phase above. The iOS app's Maps SDK map loads are free and unlimited: **$0**.
+- **Live traffic layer.** Part of the map. It makes no Routes calls and adds nothing to `CallBudget`.
+- **Route line.** The trip's first Pro check also asks for the route shape (`routes.polyline.encodedPolyline` in the field mask). That doesn't change the SKU (traffic-aware routing is what makes it Pro) and adds no call. The traffic colors on the route come from the Enterprise call the app already makes when a jam builds.
+- **So the map adds $0** and no calls. The call caps and totals in sections 2 to 6 are unchanged.
+- Keys: add "Maps JavaScript API" to the web key's API restrictions, and "Maps SDK for iOS" to the iOS key's. A daily quota on the Maps JavaScript API (for example 300 loads a day) is a cheap extra backstop.
+
+## 8. Guardrails that keep the bill at $0 in phases 1–2
 
 - In-app `CallBudget`: 130 Pro and 26 Enterprise a day; 4,000 and 800 a month. It refuses calls past the cap.
 - Cloud Console daily quota on the Routes API, about 160 a day. This is the hard stop.
 - Cloud Billing budget alerts at $1 and $10. Alerts only notify you.
-- Restrict the API key to the Routes API, plus the site (web page) or the bundle ID (iOS app).
-- Ask for the polyline field only on Enterprise calls, and use field masks so nothing extra comes back.
+- Restrict the API key to the Routes API and the map API (Maps JavaScript API on the web key, Maps SDK for iOS on the iOS key), plus the site (web page) or the bundle ID (iOS app).
+- Use field masks so nothing extra comes back. The polyline is asked for only on Enterprise calls and on the trip's first Pro check (for the map's route line).

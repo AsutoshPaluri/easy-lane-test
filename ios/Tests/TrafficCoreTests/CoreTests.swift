@@ -40,6 +40,30 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(JamFinder.firstJam(points: line, intervals: [SpeedInterval(start: 10, end: 11, speed: .trafficJam)]))
     }
 
+    // MARK: Map traffic spans
+
+    func testTrafficSpansSplitAndMergeBySpeed() {
+        let spans = TrafficSpans.split(points: line, intervals: [
+            SpeedInterval(start: 0, end: 20, speed: .normal),
+            SpeedInterval(start: 20, end: 25, speed: .trafficJam),
+            SpeedInterval(start: 25, end: 30, speed: .trafficJam),
+            SpeedInterval(start: 30, end: 50, speed: .slow),
+        ])
+        XCTAssertEqual(spans.map(\.speed), [.normal, .trafficJam, .slow])
+        XCTAssertEqual(spans.map(\.points.count), [21, 11, 21])
+        XCTAssertEqual(spans[0].points.last, spans[1].points.first) // no gap in the line
+    }
+
+    func testTrafficSpansGapsUnspecifiedAndIndicesClamp() {
+        XCTAssertEqual(TrafficSpans.split(points: line, intervals: [SpeedInterval(start: 10, end: 20, speed: .slow)]).map(\.speed),
+                       [.unspecified, .slow, .unspecified])
+        XCTAssertEqual(TrafficSpans.split(points: line, intervals: []).map(\.speed), [.unspecified])
+        XCTAssertEqual(TrafficSpans.split(points: Array(line.prefix(1)), intervals: []), [])
+        let clamped = TrafficSpans.split(points: line, intervals: [SpeedInterval(start: 40, end: 999, speed: .trafficJam)])
+        XCTAssertEqual(clamped.last?.speed, .trafficJam)
+        XCTAssertEqual(clamped.last?.points.last, line.last)
+    }
+
     // MARK: Speed advice (Asutosh's rules)
 
     func testEaseOffToReachJamAsItClears() {

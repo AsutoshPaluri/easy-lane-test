@@ -43,7 +43,17 @@ The design stays ready for phase 3 from the start: traffic comes from a swappabl
    - "A different route looks 7 minutes faster." With the Navigation SDK this offers to switch. Without it, the driver taps a big button that hands the trip off to Google Maps.
 4. Arriving or tapping **Stop** ends the trip and stops the calls.
 
-The screen shows one large line of advice, the current speed, the delay in minutes, the distance to the jam, and the calls used today against the cap. The driver never has to touch the screen while moving.
+The screen shows Google's map on top and one large line of advice below it, with the current speed, the delay in minutes, the distance to the jam, and the calls used today against the cap. The driver never has to touch the screen while moving.
+
+### The map (added 2026-12-10)
+
+- **Google's map only**: Maps JavaScript API on the web page, Maps SDK for iOS in the app. The Routes terms forbid showing Routes results on a non-Google map, so Apple Maps is out.
+- **Live traffic layer** on (Google's colors on every road). It comes with the map and makes no Routes calls.
+- **Your position**, followed by the camera until you pan; a Re-center button brings it back.
+- **The route line** from the trip's first Pro check (route shape only, same SKU, no extra call). When a jam builds, the Enterprise call redraws it colored by Google's speed readings: blue normal, orange slow, red jam.
+- **The jam pin** at the start of the located jam, with "jam in 2.4 mi, should clear around 5:42 PM" (or "checking clear time" / "clear time unknown"). The first time it appears, the map zooms out to show you and the jam.
+- **The speed badge**: a big "60 mph suggested" over the map, shown only for ease-off advice. The number comes straight from `adviseSpeed`, so every rule in section 4 still holds (never above current speed or the limit, never below limit − 5). The spoken prompt is unchanged.
+- The map loads once per trip on the web page (at Start); see COSTS.md section 7.
 
 ## 4. Speed advice
 
@@ -144,12 +154,14 @@ iPhone app (SwiftUI)                                 later (phase 3)
 │                   ├ SpeedAdvisor (rules)   │      │ - subscription status        │
 │                   └ TrafficProvider ◄──────┼──┐   │   (App Store server API)     │
 │ Announcer (AVSpeechSynthesizer)            │  │   └──────────────────────────────┘
+│ TrafficMapView (Maps SDK for iOS)          │  │
 └───────────────────────────────────────────┘  │
        GoogleRoutesProvider (now) ─────────────┘   TomTom / HERE provider (later)
 ```
 
 - **`TrafficProvider`** has three operations: `checkDelay` (Pro), `locateTraffic` (Enterprise) and `checkSegment` (Pro). Each reports which SKU it bills, so the budget works with any provider. Swapping Google for TomTom or HERE means writing one new file.
-- **Pure logic** (`TrafficCore` Swift package, `trafficcore.py`, `web/core.js`) has no UI and no network, so it is unit-tested. The three copies must stay in step.
+- **Pure logic** (`TrafficCore` Swift package, `trafficcore.py`, `web/core.js`) has no UI and no network, so it is unit-tested. The three copies must stay in step. `trafficSpans` / `traffic_spans` / `TrafficSpans.split` cut the route into stretches by speed for the map.
+- **Map**: the app wraps the Google provider in `MapRecordingProvider`, which hands any route shape to the map and adds no calls (the monitor still counts every call first).
 - **Backend (phase 3 only):** Cloudflare Workers free plan (100,000 requests a day) with D1 or KV for state. Jobs:
   - keep the API key off the phone
   - check subscription status
@@ -167,8 +179,8 @@ Third parties can't add features inside the Google Maps app, so the options are:
 3. **Hand-off by link:** a "faster route" button opens Google Maps with the destination. Simple, and needs no SDK.
 
 Terms that matter (Maps Service Specific Terms, Routes API section):
-- Routes content may be used without a Google map, but must not be used "in conjunction with a non-Google map". The app shows no map in phase 1, which complies.
-- Attribution ("Google Maps" text or logo) is required where Routes results are shown without a Google map, so the readout needs a small "Google Maps" label.
+- Routes content may be used without a Google map, but must not be used "in conjunction with a non-Google map". The app's map is Google's own (Maps JavaScript API on the web, Maps SDK for iOS in the app), which complies.
+- Attribution ("Google Maps" text or logo) is required where Routes results are shown without a Google map. The map carries Google's logo; the readout below it keeps its small "Google Maps" label.
 
 ## 9. Open questions
 

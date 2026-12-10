@@ -96,3 +96,40 @@ public enum JamFinder {
         return nil
     }
 }
+
+/// A stretch of the route with one speed category, for drawing on the map.
+public struct TrafficSpan: Equatable {
+    public var speed: TrafficSpeed
+    /// Consecutive spans share their joining point, so the drawn line has no gaps.
+    public var points: [Coordinate]
+}
+
+public enum TrafficSpans {
+    /// Splits the route by speed category. Gaps between intervals (and a route with no
+    /// intervals) come back as `.unspecified`. Touching stretches of the same speed merge.
+    public static func split(points: [Coordinate], intervals: [SpeedInterval]) -> [TrafficSpan] {
+        guard points.count >= 2 else { return [] }
+        let last = points.count - 1
+        func clampIndex(_ i: Int) -> Int { max(0, min(i, last)) }
+        var bounds: [(start: Int, end: Int, speed: TrafficSpeed)] = []
+        func add(_ start: Int, _ end: Int, _ speed: TrafficSpeed) {
+            if let prev = bounds.last, prev.speed == speed, prev.end == start {
+                bounds[bounds.count - 1].end = end
+            } else {
+                bounds.append((start, end, speed))
+            }
+        }
+        var cursor = 0
+        for interval in intervals.sorted(by: { $0.start < $1.start }) {
+            var start = clampIndex(interval.start)
+            let end = clampIndex(interval.end)
+            if end <= cursor || end <= start { continue }
+            start = max(start, cursor)
+            if start > cursor { add(cursor, start, .unspecified) }
+            add(start, end, interval.speed)
+            cursor = end
+        }
+        if cursor < last { add(cursor, last, .unspecified) }
+        return bounds.map { TrafficSpan(speed: $0.speed, points: Array(points[$0.start...$0.end])) }
+    }
+}

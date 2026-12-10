@@ -3,9 +3,10 @@
 Phase 1 is Asutosh alone (then one tester) on his own Google key and free allowance.
 No backend, no accounts, no subscription code.
 
-**Status: builds and runs.** `swift test` passes (24 tests) and `EasyLane.xcodeproj`
-builds for the iOS simulator with no errors. It has not yet been run on a real iPhone
-or made a real call to Google.
+**Status:** before the map was added, `swift test` passed (24 tests) and `EasyLane.xcodeproj`
+built for the iOS simulator. The map (2026-12-10) and its 3 new tests were written without a
+Mac, so run `swift test` and build once in Xcode to confirm. It has not yet been run on a
+real iPhone or made a real call to Google.
 
 ## Layout
 
@@ -52,9 +53,20 @@ xcodebuild -project EasyLane.xcodeproj -scheme EasyLane \
 `App/Info.plist.keys.md` lists the Info.plist keys and why each is there. To run without
 background location, remove `location` from `UIBackgroundModes` in `App/Info.plist`.
 
+## The map
+
+The top of the screen is Google's map (Maps SDK for iOS, added as a Swift package from
+`https://github.com/googlemaps/ios-maps-sdk`, version 11.x, which needs iOS 17). Xcode
+downloads it the first time you open the project (File > Packages > Resolve Package
+Versions if it doesn't). It shows Google's live traffic, your position, the route colored
+by traffic, the jam pin with when it should clear, and the suggested speed. Map loads are
+free and unlimited on iOS, and the map makes no Routes calls of its own.
+
 ## Key safety
 
-- Restrict the key to the Routes API, and to iOS apps with this bundle ID.
+- Restrict the key to the Routes API and Maps SDK for iOS, and to iOS apps with this bundle ID.
+  Enable "Maps SDK for iOS" in the Cloud project first; without it the map stays blank
+  (the traffic advice still works).
 - Set a Console quota on Compute Routes of about 160 a day as the hard backstop.
   The app's own caps (4,000 Pro and 800 Enterprise a month, 130 and 26 a day) are a
   second guard and count each call before sending it.

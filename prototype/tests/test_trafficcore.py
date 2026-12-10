@@ -43,6 +43,27 @@ class JamTests(unittest.TestCase):
         self.assertIsNone(T.first_jam(LINE, [T.SpeedInterval(10, 11, T.TRAFFIC_JAM)]))
 
 
+class TrafficSpanTests(unittest.TestCase):
+    def test_splits_and_merges_by_speed(self):
+        ivs = [T.SpeedInterval(0, 20, T.NORMAL), T.SpeedInterval(20, 25, T.TRAFFIC_JAM),
+               T.SpeedInterval(25, 30, T.TRAFFIC_JAM), T.SpeedInterval(30, 50, T.SLOW)]
+        spans = T.traffic_spans(LINE, ivs)
+        self.assertEqual([s.speed for s in spans], [T.NORMAL, T.TRAFFIC_JAM, T.SLOW])
+        self.assertEqual([len(s.points) for s in spans], [21, 11, 21])
+        self.assertEqual(spans[0].points[-1], spans[1].points[0])  # no gap in the line
+
+    def test_gaps_and_no_intervals_are_unspecified(self):
+        spans = T.traffic_spans(LINE, [T.SpeedInterval(10, 20, T.SLOW)])
+        self.assertEqual([s.speed for s in spans], [T.SPEED_UNSPECIFIED, T.SLOW, T.SPEED_UNSPECIFIED])
+        self.assertEqual([s.speed for s in T.traffic_spans(LINE, [])], [T.SPEED_UNSPECIFIED])
+        self.assertEqual(T.traffic_spans(LINE[:1], []), [])
+
+    def test_clamps_out_of_range_indices(self):
+        spans = T.traffic_spans(LINE, [T.SpeedInterval(40, 999, T.TRAFFIC_JAM)])
+        self.assertEqual(spans[-1].speed, T.TRAFFIC_JAM)
+        self.assertEqual(spans[-1].points[-1], LINE[-1])
+
+
 class AdviceTests(unittest.TestCase):
     mph = staticmethod(T.mph_to_mps)
 

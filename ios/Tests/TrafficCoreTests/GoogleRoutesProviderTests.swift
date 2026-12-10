@@ -54,6 +54,21 @@ final class GoogleRoutesProviderTests: XCTestCase {
         XCTAssertEqual(body["computeAlternativeRoutes"] as? Bool, true)
     }
 
+    func testRouteShapeOnlyOnTheFirstPlainCheck() async throws {
+        let http = FakeHTTPClient()
+        http.body = Data(#"{"routes":[{"duration":"2000s","staticDuration":"1800s","polyline":{"encodedPolyline":"_p~iF~ps|U_ulLnnqC_mqNvxq`@"}}]}"#.utf8)
+        let provider = GoogleRoutesProvider(apiKey: "k", http: http)
+        provider.routeShapeOnNextCheck = true
+        let first = try await provider.checkDelay(origin: .address("A"), destination: .address("B"), alternatives: false)
+        XCTAssertEqual(first.points.count, 3)
+        XCTAssertEqual(http.requests[0].value(forHTTPHeaderField: "X-Goog-FieldMask"),
+                       "routes.duration,routes.staticDuration,routes.polyline.encodedPolyline")
+        XCTAssertNil(try jsonBody(http.requests[0])["extraComputations"]) // still a Pro call
+        _ = try await provider.checkDelay(origin: .address("A"), destination: .address("B"), alternatives: false)
+        XCTAssertEqual(http.requests[1].value(forHTTPHeaderField: "X-Goog-FieldMask"), "routes.duration,routes.staticDuration")
+        XCTAssertFalse(provider.routeShapeOnNextCheck)
+    }
+
     func testCheckSegmentSendsFutureDepartureTime() async throws {
         let http = FakeHTTPClient()
         http.body = Data(#"{"routes":[{"duration":"100s","staticDuration":"90s"}]}"#.utf8)

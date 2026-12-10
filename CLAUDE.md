@@ -38,7 +38,8 @@ The logic exists three times: `trafficcore.py`, `web/core.js` and `ios/Sources/T
 
 ## Google facts to respect (re-check the docs before relying on them)
 - `TRAFFIC_AWARE` bills as Pro. `extraComputations: ["TRAFFIC_ON_POLYLINE"]` bills as Enterprise.
-- Use field masks. Ask for the polyline and `speedReadingIntervals` only on Enterprise calls.
+- Use field masks. Ask for `speedReadingIntervals` only on Enterprise calls. The polyline is asked for on Enterprise calls and on the trip's first Pro check only (for the map's route line; Asutosh agreed 2026-12-10).
+- The map must be Google's (Maps JavaScript API on the web, Maps SDK for iOS in the app), never MapKit or another map, because it shows Routes results.
 - Durations come back as `"123s"` strings. A missing `startPolylinePointIndex` means 0.
 - For driving, `departureTime` must be in the future.
 - Don't store or share route or traffic results across users. Google allows caching only place IDs and lat/lng (30 days).

@@ -26,6 +26,18 @@ HOSTING_PER_MONTH = 0.0  # Cloudflare Workers free plan (100,000 requests a day)
 APPLE_COMMISSION = 0.15  # App Store Small Business Program rate
 TRIPS_PER_MONTH = 44  # two commute trips a day, 22 workdays
 
+# Maps (checked 2026-12-10). The map shows Routes results, so it must be Google's map.
+# Web page: Maps JavaScript API, Dynamic Maps SKU, 10,000 free loads a month, then $7 per 1,000.
+# iOS app: Maps SDK for iOS, "all mobile usage ... is unlimited" (no charge for map loads).
+DYNAMIC_MAPS_FREE = 10_000
+DYNAMIC_MAPS_PER_K = 7.00
+MAP_LOADS_PER_TRIP_WEB = 1  # the page loads the map once, at Start, and reuses it
+
+
+def web_map_cost(users: int, trips: int = TRIPS_PER_MONTH) -> float:
+    loads = users * trips * MAP_LOADS_PER_TRIP_WEB
+    return max(0.0, loads - DYNAMIC_MAPS_FREE) / 1000 * DYNAMIC_MAPS_PER_K
+
 
 def sku_cost(sku: str, events: float) -> float:
     """Monthly cost for `events` billable events of one SKU.
@@ -134,6 +146,12 @@ def main() -> None:
         typical = PROFILES[1]
         print(f"  {segs} segments x {hours} h: {calls:.0f} Pro -> ${sku_cost('pro', calls):.2f}; "
               f"break-even vs per-user at {calls / typical.pro_per_month:.0f} typical users")
+
+    print("\nMap")
+    print(f"  Web page: {MAP_LOADS_PER_TRIP_WEB} map load a trip -> {TRIPS_PER_MONTH} a month per user; "
+          f"{DYNAMIC_MAPS_FREE // TRIPS_PER_MONTH} users fit in the {DYNAMIC_MAPS_FREE:,} free loads "
+          f"(2 users: ${web_map_cost(2):.2f}, 50 users: ${web_map_cost(50):.2f})")
+    print("  iOS app: Maps SDK for iOS map loads are free and unlimited -> $0")
 
     print("\nSubscriptions (Apple keeps 15%)")
     for price in (1.99, 2.99, 4.99):

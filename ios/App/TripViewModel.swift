@@ -36,6 +36,16 @@ final class TripViewModel: ObservableObject {
     @Published private(set) var enterpriseUsed = (month: 0, day: 0)
     @Published var errorMessage: String?
 
+    // Map state
+    @Published private(set) var myCoordinate: CLLocationCoordinate2D?
+    @Published private(set) var routeSpans: [TrafficSpan] = []
+    /// True once the spans carry Google's traffic colors (Enterprise call), false for the plain route shape.
+    @Published private(set) var routeHasTraffic = false
+    @Published private(set) var jamPoint: Coordinate?
+    @Published private(set) var jamCaption = ""
+    /// The speed suggestion shown on the map; only ever an ease-off number from SpeedAdvisor.
+    @Published private(set) var suggestedMph: Int?
+
     let budget = CallBudget(limits: .asutosh, store: UserDefaultsBudgetStore())
     var hasKey: Bool { AppConfig.googleMapsAPIKey != nil }
 
@@ -66,8 +76,13 @@ final class TripViewModel: ObservableObject {
             errorMessage = "Enter a destination first."
             return
         }
-        let provider = GoogleRoutesProvider(apiKey: key, bundleIdentifier: AppConfig.bundleIdentifier)
+        let google = GoogleRoutesProvider(apiKey: key, bundleIdentifier: AppConfig.bundleIdentifier)
+        google.routeShapeOnNextCheck = true // route line for the map from the trip's first check (no extra call)
+        let provider = MapRecordingProvider(inner: google) { [weak self] check, hasTraffic in
+            Task { @MainActor in self?.showRoute(check, hasTraffic: hasTraffic) }
+        }
         monitor = TrafficMonitor(provider: provider, budget: budget, destination: Self.place(from: dest))
+        clearMap()
         location.requestPermission()
         location.start()
         lastTick = nil
@@ -88,6 +103,7 @@ final class TripViewModel: ObservableObject {
         detail = ""
         laneHint = false
         currentMph = nil
+        clearJam()
         append("Trip stopped")
     }
 
@@ -107,6 +123,7 @@ final class TripViewModel: ObservableObject {
 
     private func handle(_ fix: LocationFix) {
         lastFix = fix
+        myCoordinate = fix.coordinate
         currentMph = Int(Units.mpsToMph(fix.speedMps).rounded())
         guard running, let monitor else { return }
         // Throttle: the monitor runs at most every 5 s; it decides itself when to call Google.
@@ -146,6 +163,7 @@ final class TripViewModel: ObservableObject {
                 append("Another route may save \(Self.minutes(savingS))")
                 announcer.say("A faster route may be available. Check your maps app when it's safe.")
             case .jamCleared:
+                clearJam()
                 headline = "Watching traffic"
                 detail = "Jam has cleared"
                 laneHint = false
@@ -157,8 +175,43 @@ final class TripViewModel: ObservableObject {
                 append("\(operation) failed: \(message)")
             case let .advice(advice, remainingM, _):
                 show(advice, remainingM: remainingM)
+                showJamOnMap(advice, remainingM: remainingM)
             }
         }
+        if monitor?.jam == nil { clearJam() } // passed it, or it cleared
+    }
+
+    // MARK: - Map
+
+    private func showRoute(_ check: RouteCheck, hasTraffic: Bool) {
+        guard running, !check.points.isEmpty else { return }
+        routeSpans = TrafficSpans.split(points: check.points, intervals: check.intervals)
+        routeHasTraffic = hasTraffic
+    }
+
+    private func showJamOnMap(_ advice: SpeedAdvice, remainingM: Double) {
+        guard let tracked = monitor?.jam else { return }
+        jamPoint = tracked.jam.startPoint
+        let when: String
+        if let clearAt = tracked.clearAt {
+            when = "should clear around \(clearAt.formatted(date: .omitted, time: .shortened))"
+        } else {
+            when = tracked.probed ? "clear time unknown" : "checking clear time"
+        }
+        jamCaption = "In \(Self.miles(remainingM)), \(when)"
+        if case let .easeOff(target, _) = advice { suggestedMph = target } else { suggestedMph = nil }
+    }
+
+    private func clearJam() {
+        jamPoint = nil
+        jamCaption = ""
+        suggestedMph = nil
+    }
+
+    private func clearMap() {
+        clearJam()
+        routeSpans = []
+        routeHasTraffic = false
     }
 
     private func show(_ advice: SpeedAdvice, remainingM: Double) {
@@ -209,5 +262,35 @@ final class TripViewModel: ObservableObject {
 
     static func minutes(_ seconds: Double) -> String {
         seconds < 60 ? "\(Int(seconds)) s" : "\(Int((seconds / 60).rounded())) min"
+    }
+}
+
+/// Passes calls straight to Google and hands any route shape to the map.
+/// Adds no calls: the monitor still counts every call through CallBudget first.
+final class MapRecordingProvider: TrafficProvider {
+    let inner: GoogleRoutesProvider
+    let onRoute: (RouteCheck, Bool) -> Void
+
+    init(inner: GoogleRoutesProvider, onRoute: @escaping (RouteCheck, Bool) -> Void) {
+        self.inner = inner
+        self.onRoute = onRoute
+    }
+
+    func sku(for operation: TrafficOperation) -> BillingSKU { inner.sku(for: operation) }
+
+    func checkDelay(origin: Place, destination: Place, alternatives: Bool) async throws -> RouteCheck {
+        let check = try await inner.checkDelay(origin: origin, destination: destination, alternatives: alternatives)
+        if !check.points.isEmpty { onRoute(check, false) }
+        return check
+    }
+
+    func locateTraffic(origin: Place, destination: Place) async throws -> RouteCheck {
+        let check = try await inner.locateTraffic(origin: origin, destination: destination)
+        onRoute(check, true)
+        return check
+    }
+
+    func checkSegment(start: Coordinate, end: Coordinate, departureOffsetS: Double) async throws -> RouteCheck {
+        try await inner.checkSegment(start: start, end: end, departureOffsetS: departureOffsetS)
     }
 }
