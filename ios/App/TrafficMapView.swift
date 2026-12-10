@@ -27,6 +27,7 @@ struct TrafficMapView: UIViewRepresentable {
         map.isTrafficEnabled = true
         map.isMyLocationEnabled = true // Google's blue dot, from the location permission the app already has
         map.settings.compassButton = true
+        map.padding = UIEdgeInsets(top: 110, left: 0, bottom: 0, right: 0) // under the "Where to?" bar
         map.settings.rotateGestures = false
         map.settings.tiltGestures = false
         map.delegate = context.coordinator
@@ -83,7 +84,7 @@ struct TrafficMapView: UIViewRepresentable {
             if let marker = c.jamMarker {
                 if moved {
                     let bounds = GMSCoordinateBounds(coordinate: me, coordinate: marker.position)
-                    let insets = UIEdgeInsets(top: 130, left: 90, bottom: 50, right: 90)
+                    let insets = UIEdgeInsets(top: 70, left: 70, bottom: 130, right: 70) // caption above, speed sign below
                     map.animate(with: GMSCameraUpdate.fit(bounds, with: insets))
                 }
                 c.centered = true

@@ -1,19 +1,27 @@
 import SwiftUI
 import TrafficCore
 
+/// Map-first screen: Google's map fills the top, a "Where to?" bar floats over it, and the
+/// Easy Lane card (advice, speed, delay, limit, Start) sits below the map so Google's logo
+/// stays visible. Everything else is in Settings.
 struct ContentView: View {
     @EnvironmentObject private var trip: TripViewModel
     @State private var followMe = true
+    @State private var showSettings = false
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
                 mapArea
-                    .frame(height: 320)
-                form
+                searchBar
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
             }
-            .navigationTitle("EasyLane")
-            .navigationBarTitleDisplayMode(.inline)
+            card
+                .sheet(isPresented: $showSettings) {
+                    SettingsView().environmentObject(trip)
+                }
         }
         .sheet(isPresented: Binding(get: { !trip.acceptedSafetyNotice }, set: { _ in })) {
             SafetyNotice { trip.acceptedSafetyNotice = true }
@@ -21,24 +29,32 @@ struct ContentView: View {
         }
     }
 
-    /// Google's map with live traffic, your route colored by traffic, the jam pin, and the
-    /// suggested speed. Needs the key (GMSServices is set up only when there is one).
+    // MARK: Map
+
     @ViewBuilder private var mapArea: some View {
         if trip.hasKey {
             ZStack {
                 TrafficMapView(me: trip.myCoordinate, spans: trip.routeSpans, hasTraffic: trip.routeHasTraffic,
                                jam: trip.jamPoint, jamCaption: trip.jamCaption, following: $followMe)
+                    .ignoresSafeArea(edges: .top)
                 if let mph = trip.suggestedMph {
                     SpeedBadge(mph: mph)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.leading, 12)
+                        .padding(.bottom, 36) // clear of the Google logo
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
                 if !followMe {
-                    Button("Re-center") { followMe = true }
-                        .buttonStyle(.borderedProminent)
-                        .padding(.trailing, 10)
-                        .padding(.bottom, 40) // clear of the Google logo
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    Button { followMe = true } label: {
+                        Image(systemName: "location.fill")
+                            .font(.title2)
+                            .frame(width: 52, height: 52)
+                            .background(.regularMaterial, in: Circle())
+                            .shadow(radius: 3)
+                    }
+                    .accessibilityLabel("Re-center on you")
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 36)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 }
             }
         } else {
@@ -49,67 +65,150 @@ struct ContentView: View {
         }
     }
 
-    private var form: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(trip.headline)
-                        .font(.system(size: 40, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(2)
-                    if !trip.detail.isEmpty {
-                        Text(trip.detail).font(.title3).foregroundStyle(.secondary)
-                    }
-                    if trip.laneHint {
-                        Label("Move to the right lane when it's safe", systemImage: "arrow.right")
-                            .font(.headline)
-                    }
-                }
-                .padding(.vertical, 8)
-                .accessibilityElement(children: .combine)
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "mappin.circle.fill").foregroundStyle(.red).font(.title3)
+            TextField("Where to?", text: $trip.destination)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.go)
+                .focused($searchFocused)
+                .disabled(trip.running)
+                .onSubmit { if !trip.running { trip.start() } }
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.title3).foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
             }
+            .accessibilityLabel("Settings")
+        }
+        .padding(.leading, 14)
+        .padding(.vertical, 2)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+    }
 
-            Section("Trip") {
-                TextField("Destination (address or lat,lng)", text: $trip.destination)
-                    .textInputAutocapitalization(.never)
-                    .disabled(trip.running)
-                Stepper("Speed limit: \(trip.speedLimitMph) mph", value: $trip.speedLimitMph, in: 25...85, step: 5)
-                Toggle("Voice prompts", isOn: $trip.voiceOn)
-                if trip.running {
-                    Button("Stop trip", role: .destructive) { trip.stop() }
-                } else {
-                    Button("Start trip") { trip.start() }
-                        .disabled(!trip.acceptedSafetyNotice)
-                }
+    // MARK: Easy Lane card
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(trip.headline)
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+            if !trip.detail.isEmpty {
+                Text(trip.detail).font(.body).foregroundStyle(.secondary)
             }
-
+            if trip.laneHint {
+                Label("Move to the right lane when it's safe", systemImage: "arrow.right").font(.headline)
+            }
             if let message = trip.errorMessage {
-                Section { Text(message).foregroundStyle(.red) }
+                Text(message).font(.subheadline).foregroundStyle(.red)
             }
-
-            Section("Now") {
-                LabeledContent("Your speed", value: trip.currentMph.map { "\($0) mph" } ?? "-")
-                LabeledContent("Traffic delay", value: trip.lastDelayText)
-                LabeledContent("Pro calls", value: "\(trip.proUsed.day)/\(trip.budget.limits.daily[.pro] ?? 0) today, \(trip.proUsed.month)/\(trip.budget.limits.monthly[.pro] ?? 0) month")
-                LabeledContent("Enterprise calls", value: "\(trip.enterpriseUsed.day)/\(trip.budget.limits.daily[.enterprise] ?? 0) today, \(trip.enterpriseUsed.month)/\(trip.budget.limits.monthly[.enterprise] ?? 0) month")
+            HStack(spacing: 8) {
+                stat(trip.currentMph.map(String.init) ?? "--", "mph now")
+                stat(trip.lastDelayText, "delay")
+                HStack(spacing: 4) {
+                    stepButton("minus", "Lower the speed limit") { trip.speedLimitMph = max(25, trip.speedLimitMph - 5) }
+                    VStack(spacing: 0) {
+                        Text("\(trip.speedLimitMph)").font(.title3.bold()).monospacedDigit()
+                        Text("limit").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    stepButton("plus", "Raise the speed limit") { trip.speedLimitMph = min(85, trip.speedLimitMph + 5) }
+                }
+                .padding(8)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                .frame(maxWidth: .infinity)
+                .layoutPriority(1)
             }
-
-            Section("Testing (passenger only)") {
-                Button("Check delay now") { trip.checkNow() }.disabled(!trip.running)
-                Button("Locate jam now (1 Enterprise call)") { trip.locateNow() }.disabled(!trip.running)
+            Group {
+                if trip.running {
+                    Button(role: .destructive) { trip.stop() } label: {
+                        Text("Stop").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .tint(.red)
+                } else {
+                    Button { searchFocused = false; trip.start() } label: {
+                        Text("Start").font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .disabled(!trip.acceptedSafetyNotice)
+                }
             }
+            .buttonStyle(.borderedProminent)
+            HStack(spacing: 14) {
+                legend(Color(uiColor: TrafficMapView.routeColor), "Route")
+                legend(Color(uiColor: TrafficMapView.slowColor), "Slow")
+                legend(Color(uiColor: TrafficMapView.jamColor), "Jam")
+                Spacer()
+                Text("Traffic data: Google Maps").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.systemBackground))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: -3)
+        .accessibilityElement(children: .contain)
+    }
 
-            if !trip.log.isEmpty {
-                Section("Log") {
-                    ForEach(Array(trip.log.enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.footnote.monospaced())
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 0) {
+            Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func stepButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.subheadline.bold()).frame(width: 32, height: 32)
+                .background(Color(.tertiarySystemBackground), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func legend(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Capsule().fill(color).frame(width: 18, height: 5)
+            Text(text).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Voice, testing buttons, call counts and the log: things not needed while driving.
+private struct SettingsView: View {
+    @EnvironmentObject private var trip: TripViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Trip") {
+                    Toggle("Voice prompts", isOn: $trip.voiceOn)
+                }
+                Section("Google calls used") {
+                    LabeledContent("Pro", value: "\(trip.proUsed.day)/\(trip.budget.limits.daily[.pro] ?? 0) today, \(trip.proUsed.month)/\(trip.budget.limits.monthly[.pro] ?? 0) month")
+                    LabeledContent("Enterprise", value: "\(trip.enterpriseUsed.day)/\(trip.budget.limits.daily[.enterprise] ?? 0) today, \(trip.enterpriseUsed.month)/\(trip.budget.limits.monthly[.enterprise] ?? 0) month")
+                }
+                Section {
+                    Button("Check delay now") { trip.checkNow() }.disabled(!trip.running)
+                    Button("Locate jam now (1 Enterprise call)") { trip.locateNow() }.disabled(!trip.running)
+                } header: {
+                    Text("Testing (passenger only)")
+                }
+                if !trip.log.isEmpty {
+                    Section("Log") {
+                        ForEach(Array(trip.log.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.footnote.monospaced())
+                        }
                     }
                 }
             }
-
-            Section {
-                Text("Traffic data: Google Maps").font(.footnote).foregroundStyle(.secondary)
-            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
 }
