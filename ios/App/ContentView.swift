@@ -35,7 +35,8 @@ struct ContentView: View {
         if trip.hasKey {
             ZStack {
                 TrafficMapView(me: trip.myCoordinate, spans: trip.routeSpans, hasTraffic: trip.routeHasTraffic,
-                               jam: trip.jamPoint, jamCaption: trip.jamCaption, following: $followMe)
+                               jam: trip.jamPoint, jamTitle: trip.jamTitle, jamCaption: trip.jamCaption,
+                               following: $followMe)
                     .ignoresSafeArea(edges: .top)
                 if let mph = trip.suggestedMph {
                     SpeedBadge(mph: mph)
@@ -118,8 +119,7 @@ struct ContentView: View {
                 }
                 .padding(8)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
-                .frame(maxWidth: .infinity)
-                .layoutPriority(1)
+                .frame(minWidth: 130, maxWidth: .infinity)
             }
             Group {
                 if trip.running {
@@ -156,7 +156,7 @@ struct ContentView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .padding(8)
-        .frame(maxWidth: .infinity)
+        .frame(minWidth: 80, maxWidth: .infinity)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 

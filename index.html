@@ -779,7 +779,7 @@ dialog.settings .group:first-of-type { border-top: 0; }
     }
     function frameJam(point) {
       const b = new g.LatLngBounds(); b.extend(ll(point)); b.extend(jamMarker.getPosition());
-      map.fitBounds(b, { top: 150, left: 70, bottom: 130, right: 70 }); // room for the search bar, caption and speed sign
+      map.fitBounds(b, { top: 150, left: 120, bottom: 130, right: 120 }); // room for the search bar, caption and speed sign
     }
     // points: [[lat,lng]]; intervals from the Enterprise call, or [] for the plain route shape.
     function route(points, intervals, hasTraffic) {
@@ -799,7 +799,7 @@ dialog.settings .group:first-of-type { border-top: 0; }
         jamInfo = new g.InfoWindow({ disableAutoPan: true });
         jamMarker.addListener("click", () => jamInfo.open({ map, anchor: jamMarker }));
         const div = document.createElement("div");
-        div.style.cssText = "font:600 15px/1.3 system-ui,sans-serif;color:#17202a";
+        div.style.cssText = "font:600 15px/1.3 system-ui,sans-serif;color:#17202a;white-space:pre-line"; // two short lines keep it narrow
         jamInfo.setContent(div);
         jamInfo.open({ map, anchor: jamMarker });
       }
@@ -1032,9 +1032,9 @@ dialog.settings .group:first-of-type { border-top: 0; }
     // Map: jam pin with distance and rough clear time, and the suggested speed badge.
     if (m.state.jam && advice) {
       const clearAt = m.state.jam.clearAt;
-      const when = clearAt ? "should clear around " + clearAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-        : (m.state.jam.probed ? "clear time unknown" : "checking clear time");
-      mapView.jam(m.state.jam.jam.startPoint, "Jam in " + miles(advice.remainingM) + " mi, " + when);
+      const when = clearAt ? "Should clear around " + clearAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : (m.state.jam.probed ? "Clear time unknown" : "Checking clear time");
+      mapView.jam(m.state.jam.jam.startPoint, "Jam in " + miles(advice.remainingM) + " mi\n" + when);
       mapView.badge(advice.advice.kind === "ease_off" && !usingAddress ? advice.advice.targetMph : null);
     } else if (!m.state.jam) mapView.clearJam();
   }

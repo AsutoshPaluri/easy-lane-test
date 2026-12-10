@@ -42,6 +42,7 @@ final class TripViewModel: ObservableObject {
     /// True once the spans carry Google's traffic colors (Enterprise call), false for the plain route shape.
     @Published private(set) var routeHasTraffic = false
     @Published private(set) var jamPoint: Coordinate?
+    @Published private(set) var jamTitle = ""
     @Published private(set) var jamCaption = ""
     /// The speed suggestion shown on the map; only ever an ease-off number from SpeedAdvisor.
     @Published private(set) var suggestedMph: Int?
@@ -198,12 +199,14 @@ final class TripViewModel: ObservableObject {
         } else {
             when = tracked.probed ? "clear time unknown" : "checking clear time"
         }
-        jamCaption = "In \(Self.miles(remainingM)), \(when)"
+        jamTitle = "Jam in \(Self.miles(remainingM))"
+        jamCaption = when.prefix(1).uppercased() + when.dropFirst() // short lines keep the caption narrow
         if case let .easeOff(target, _) = advice { suggestedMph = target } else { suggestedMph = nil }
     }
 
     private func clearJam() {
         jamPoint = nil
+        jamTitle = ""
         jamCaption = ""
         suggestedMph = nil
     }
