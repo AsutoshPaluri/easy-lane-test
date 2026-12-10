@@ -1071,7 +1071,8 @@ dialog.settings .group:first-of-type { border-top: 0; }
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     $("toggle").textContent = "Start"; $("toggle").className = "primary big";
     showHelp(null);
-    mapView.clearJam();
+    mapView.reset(); // route line and jam go with the trip
+    $("delay").textContent = "--";
     setStatus("Stopped", "Tap Start when you're ready.", "");
   }
   $("toggle").onclick = () => (running ? stopTrip() : startTrip());
